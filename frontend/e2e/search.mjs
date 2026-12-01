@@ -86,7 +86,8 @@ assert(true, 'kotak cari tersedia di panel koleksi');
 await search.fill('pengguna');
 await page.waitForTimeout(250);
 let text = await nav.innerText();
-assert(/3 hasil/.test(text), `pencarian judul menemukan 3 (${text.match(/\d+ hasil/)?.[0]})`);
+// Label hasil sekarang menyebut jumlah request dan folder ("3 request · 1 folder").
+assert(/3 request/.test(text), `pencarian judul menemukan 3 request (${text.match(/\d+ request/)?.[0]})`);
 assert(text.includes('Daftar pengguna') && text.includes('Hapus pengguna'), 'semua judul cocok tampil');
 assert(!text.includes('Daftar pesanan'), 'yang tidak cocok disembunyikan');
 
@@ -98,7 +99,7 @@ await search.fill('invoice');
 await page.waitForTimeout(250);
 text = await nav.innerText();
 assert(text.includes('Invoice PDF'), 'pencarian URL menemukan endpoint');
-assert(/1 hasil/.test(text), 'hanya satu hasil');
+assert(/1 request/.test(text), 'hanya satu request yang cocok');
 
 // ---------- 4. cari berdasarkan method
 await search.fill('patch');

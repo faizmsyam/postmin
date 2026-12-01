@@ -34,6 +34,64 @@
 		onchange();
 	}
 
+	/**
+	 * Bulk edit ala Postman: satu field per baris, format `key: value`. Pemisahnya titik dua,
+	 * bukan `=`, supaya nilai yang berisi `=` (URL, query) tidak ikut terpotong.
+	 */
+	let bulk = $state(false);
+	let bulkText = $state('');
+	let bulkError = $state<string | null>(null);
+
+	const BULK_HINT = 'user: budi\npage: 2\nredirect: https://x.test/a?b=1';
+
+	/** Tampilkan field sekarang sebagai teks; dipakai saat membuka panel. */
+	function openBulk() {
+		bulkText = fieldPairs.map(([k, v]) => `${k}: ${v}`).join('\n');
+		bulkError = null;
+		bulk = true;
+	}
+
+	/**
+	 * Satu baris = satu field, `key: value`. Pemisah diambil dari titik dua PERTAMA, jadi
+	 * `redirect: https://x.test/a?b=1` menyimpan URL utuh. Baris kosong dilewati; baris
+	 * tanpa titik dua ditolak (bukan ditebak), supaya `user=budi` tidak jadi key aneh.
+	 * Nilai tidak di-decode: teks di panel adalah nilai mentah yang akan dikirim.
+	 */
+	function applyBulk() {
+		const next: Record<string, string> = {};
+		const lines = bulkText.split(/\r?\n/);
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i];
+			if (!line.trim()) continue;
+			const sep = line.indexOf(':');
+			if (sep === -1) {
+				bulkError = `Baris ${i + 1}: pakai format "key: value".`;
+				return;
+			}
+			const key = line.slice(0, sep).trim();
+			const value = line.slice(sep + 1).trim();
+			if (!key) {
+				bulkError = `Baris ${i + 1}: nama field kosong.`;
+				return;
+			}
+			// Duplikat ditolak, bukan ditimpa diam-diam: form-urlencoded bisa mengirim
+			// key berulang, tapi model kita memakai map, jadi lebih baik terlihat.
+			if (key in next) {
+				bulkError = `Baris ${i + 1}: "${key}" sudah dipakai di atasnya.`;
+				return;
+			}
+			next[key] = value;
+		}
+		if (!Object.keys(next).length) {
+			bulkError = 'Isi minimal satu field.';
+			return;
+		}
+		request.body.fields = next;
+		bulkError = null;
+		bulk = false;
+		onchange();
+	}
+
 	// ---------- multipart ----------
 	function addPart(file = false) {
 		const next = [...parts, file ? { name: '', file: { file_name: '', content_type: '', data: '' } } : { name: '', value: '' }];
@@ -154,7 +212,37 @@
 					<button class="btn" aria-label="Hapus field" onclick={() => removeField(k)}>×</button>
 				</div>
 			{/each}
-			<button class="btn mt-1" onclick={addField}>+ Field</button>
+			<div class="mt-1 flex gap-1.5">
+				<button class="btn" onclick={addField}>+ Field</button>
+				<button class="btn ml-auto" onclick={openBulk} aria-label="Bulk edit field">
+					Bulk edit
+				</button>
+			</div>
+
+			{#if bulk}
+				<div class="mt-2 rounded-lg border border-edge bg-panel-2/60 p-2">
+					<p class="mb-1.5 text-[11px] text-dim">
+						Satu field per baris, format <code class="text-ink">key: value</code>. Baris kosong
+						diabaikan; nilai <code class="text-ink">&#123;&#123;var}}</code> tetap di-resolve server.
+					</p>
+					<textarea
+						class="h-40 w-full resize-y rounded border border-edge bg-bg p-2 font-mono text-[11.5px]"
+						bind:value={bulkText}
+						placeholder={BULK_HINT}
+						spellcheck="false"
+						aria-label="Bulk edit x-www-form-urlencoded"
+					></textarea>
+					{#if bulkError}
+						<p class="mt-1 text-[11px] text-danger" role="alert">{bulkError}</p>
+					{/if}
+					<div class="mt-1.5 flex gap-1.5">
+						<button class="btn btn-primary" onclick={applyBulk} aria-label="Terapkan bulk edit">
+							Terapkan
+						</button>
+						<button class="btn" onclick={() => (bulk = false)}>Batal</button>
+					</div>
+				</div>
+			{/if}
 		</div>
 	{:else if request.body.type === 'multipart'}
 		<div class="min-h-0 flex-1 overflow-auto p-2">

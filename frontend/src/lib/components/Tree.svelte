@@ -64,38 +64,65 @@
 		path: string[];
 	}
 
-	const hits = $derived.by((): Hit[] => {
+	/** Satu grup hasil: folder induk (opsional) + request yang cocok di dalamnya. */
+	interface HitGroup {
+		/** null = request di akar koleksi (tidak ada baris folder di atasnya). */
+		folder: Folder | null;
+		/** Path folder itu sendiri; kosong untuk akar. */
+		path: string[];
+		reqs: ReqDef[];
+	}
+
+	/**
+	 * Hasil pencarian dikelompokkan per folder induk supaya header folder ikut tampil
+	 * bersama tombol ⚙ / + / ×-nya, dan tiap request tetap punya ⇢ dan × sendiri.
+	 */
+	const hitGroups = $derived.by((): HitGroup[] => {
 		const q = query.trim().toLowerCase();
 		if (!q) return [];
-		const out: Hit[] = [];
-		const walk = (list: ReqDef[], path: string[]) => {
-			for (const r of list) {
-				const hay = `${r.method} ${r.name} ${r.url}`.toLowerCase();
-				if (hay.includes(q)) out.push({ req: r, path });
-			}
+		const groups: HitGroup[] = [];
+		const groupFor = (folder: Folder | null, path: string[]) => {
+			const found = groups.find((g) => g.path.join('/') === path.join('/') && g.folder?.id === folder?.id);
+			if (found) return found;
+			const g: HitGroup = { folder, path, reqs: [] };
+			groups.push(g);
+			return g;
 		};
-		const walkFolders = (folders: Folder[], path: string[]) => {
+		const matches = (r: ReqDef) => `${r.method} ${r.name} ${r.url}`.toLowerCase().includes(q);
+
+		for (const r of collection.requests) {
+			if (matches(r)) groupFor(null, []).reqs.push(r);
+		}
+		const walk = (folders: Folder[], path: string[]) => {
 			for (const f of folders) {
-				// Requests live inside `f`, so their path includes `f` itself.
 				const here = [...path, f.name];
-				const inFolder = f.name.toLowerCase().includes(q);
-				walk(f.requests, here);
-				walkFolders(f.folders, here);
-				if (inFolder) {
-					const collect = (folder: Folder, at: string[]) => {
-						for (const r of folder.requests) {
-							if (!out.some((h) => h.req.id === r.id)) out.push({ req: r, path: at });
-						}
-						folder.folders.forEach((sub) => collect(sub, [...at, sub.name]));
-					};
-					collect(f, here);
+				const nameHit = f.name.toLowerCase().includes(q);
+				for (const r of f.requests) {
+					// Nama folder cocok -> semua isinya ikut tampil, bukan hanya yang namanya cocok.
+					if (nameHit || matches(r)) groupFor(f, here).reqs.push(r);
 				}
+				walk(f.folders, here);
+				// Folder yang namanya cocok tetap muncul walau isinya tidak ada yang cocok.
+				if (nameHit) groupFor(f, here);
 			}
 		};
-		walk(collection.requests, []);
-		walkFolders(collection.folders, []);
-		return out;
+		walk(collection.folders, []);
+		return groups;
 	});
+
+	const hitCount = $derived(hitGroups.reduce((n, g) => n + g.reqs.length, 0));
+
+	/** Cari objek folder dari path, untuk merender header dengan aksi lengkapnya. */
+	function folderAt(path: string[]): Folder | null {
+		let folders = collection.folders;
+		let found: Folder | null = null;
+		for (const name of path) {
+			found = folders.find((f) => f.name === name) ?? null;
+			if (!found) return null;
+			folders = found.folders;
+		}
+		return found;
+	}
 
 	/**
 	 * Badge per method. GET green, POST orange, PUT blue, PATCH violet, DELETE red:
@@ -311,7 +338,7 @@
 	</div>
 {/snippet}
 
-{#snippet folder(f: Folder, depth: number, path: string[])}
+{#snippet folderhead(f: Folder, depth: number, path: string[])}
 	<div class="group flex items-center">
 		{#if renaming === f}
 			<input
@@ -367,6 +394,11 @@
 			{/if}
 		{/if}
 	</div>
+
+{/snippet}
+
+{#snippet folder(f: Folder, depth: number, path: string[])}
+	{@render folderhead(f, depth, path)}
 	{#if open[f.id] !== false}
 		{#each f.folders as sub (sub.id)}
 			{@render folder(sub, depth + 1, [...path, f.name])}
@@ -377,19 +409,52 @@
 	{/if}
 {/snippet}
 
-{#snippet hit(h: Hit)}
-	<button
-		class="row {activeId === h.req.id ? 'row-on' : ''}"
-		onclick={() => onopen(h.req)}
-	>
-		<span class="badge-method {METHOD_STYLE[h.req.method] ?? METHOD_STYLE.GET}">{h.req.method}</span>
-		<span class="min-w-0 flex-1">
-			<span class="block truncate">{h.req.name}</span>
-			<span class="block truncate text-[10px] text-dim">
-				{h.path.length ? h.path.join(' / ') + ' / ' : ''}{h.req.url}
+{#snippet hitreq(r: ReqDef, path: string[])}
+	<div class="group flex items-center">
+		<button
+			class="row {activeId === r.id && !marked.includes(r.id) ? 'row-on' : ''} {marked.includes(r.id)
+				? 'row-mark'
+				: ''}"
+			onclick={(e) => {
+				if (e.shiftKey || e.metaKey || e.ctrlKey) {
+					e.preventDefault();
+					toggleMark(r, e);
+					return;
+				}
+				onopen(r);
+			}}
+			title={path.length ? `Di ${path.join(' / ')}` : 'Di akar koleksi'}
+			aria-pressed={marked.includes(r.id)}
+			aria-current={activeId === r.id ? 'true' : undefined}
+		>
+			{#if marked.includes(r.id)}
+				<span class="flex-none text-[10px] text-accent" aria-hidden="true">✓</span>
+			{/if}
+			<span class="badge-method {METHOD_STYLE[r.method] ?? METHOD_STYLE.GET}">{r.method}</span>
+			<span class="min-w-0 flex-1">
+				<span class="block truncate">{r.name}</span>
+				<span class="block truncate text-[10px] text-dim"
+					>{path.length ? path.join(' / ') + ' / ' : ''}{r.url}</span
+				>
 			</span>
-		</span>
-	</button>
+		</button>
+		{#if onmove}
+			<button
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+				title="Pindahkan {r.name} ke folder lain"
+				aria-label="Pindahkan request {r.name}"
+				onclick={(e) => startMove(e, r, path)}>⇢</button
+			>
+		{/if}
+		{#if ondelete}
+			<button
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+				title="Hapus {r.name}"
+				aria-label="Hapus request {r.name}"
+				onclick={() => ondelete(r, path)}>×</button
+			>
+		{/if}
+	</div>
 {/snippet}
 
 <nav class="h-full overflow-y-auto pb-12" aria-label="Koleksi">
@@ -406,8 +471,11 @@
 				spellcheck="false"
 				aria-label="Cari di koleksi"
 				onkeydown={(e) => {
-					// Enter opens the first hit: faster than aiming at a row.
-					if (e.key === 'Enter' && hits.length) onopen(hits[0].req);
+					// Enter membuka hasil pertama: lebih cepat daripada mengarahkan ke baris.
+					if (e.key === 'Enter') {
+						const first = hitGroups.flatMap((g) => g.reqs.map((r) => ({ r, path: g.path })))[0];
+						if (first) onopen(first.r);
+					}
 					if (e.key === 'Escape') query = '';
 				}}
 			/>
@@ -426,16 +494,29 @@
 	</div>
 
 	{#if query.trim()}
-		{#if hits.length === 0}
+		{#if hitGroups.length === 0}
 			<div class="empty">
 				<span>
 					Tidak ada yang cocok dengan<br /><span class="font-mono text-ink">"{query.trim()}"</span>
 				</span>
 			</div>
 		{:else}
-			<p class="px-3 pb-1.5 text-[10.5px] text-faint">{hits.length} hasil</p>
-			{#each hits as h (h.req.id)}
-				{@render hit(h)}
+			<p class="px-3 pb-1.5 text-[10.5px] text-faint">
+				{hitCount} request · {hitGroups.length} folder
+			</p>
+			{#each hitGroups as g (g.path.join('/') + (g.folder?.id ?? 'root'))}
+				{#if g.folder}
+					<!-- folderhead menerima path INDUK (dia menambahkan f.name sendiri). -->
+					{@render folderhead(g.folder, 0, g.path.slice(0, -1))}
+				{/if}
+				<div class={g.folder ? 'pl-3' : ''}>
+					{#each g.reqs as r (r.id)}
+						{@render hitreq(r, g.path)}
+					{/each}
+					{#if g.reqs.length === 0}
+						<p class="px-3 pb-1 text-[10.5px] text-faint">Folder ini belum punya request.</p>
+					{/if}
+				</div>
 			{/each}
 		{/if}
 	{:else}

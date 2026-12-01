@@ -51,6 +51,7 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/import_json.mjs      # E2E import JSON (paste + unggah file)
     cd frontend && node e2e/rename_request.mjs   # E2E ganti nama request (inline, simpan, tab)
     cd frontend && node e2e/multipart.mjs        # E2E body form-data (field, file, variabel, persist)
+    cd frontend && node e2e/body_bulk_edit.mjs    # E2E bulk edit x-www-form-urlencoded
     cd frontend && node e2e/scope_inherit.mjs     # E2E warisan header/auth koleksi → folder → request
     cd frontend && node e2e/merge_collection.mjs  # E2E gabung koleksi (folder, header, auth, sumber utuh)
     cd frontend && node e2e/rename_collection.mjs # E2E ganti nama koleksi (dialog, simpan, persist)
@@ -59,6 +60,7 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/multi_select.mjs      # E2E shift/ctrl+klik: pindah & hapus massal
     cd frontend && node e2e/delete.mjs           # E2E hapus request + koleksi
     cd frontend && node e2e/search.mjs           # E2E pencarian di koleksi
+    cd frontend && node e2e/search_parents.mjs   # E2E hasil cari: header folder + aksi ⚙ + × ⇢ tetap ada
     cd frontend && node e2e/collection_delete.mjs # E2E hapus koleksi (dialog, a11y, kontras)
     cd frontend && node e2e/create_collection.mjs # E2E tombol Koleksi baru (dialog, simpan, nama duplikat)
     cd frontend && node e2e/folders_tree.mjs      # E2E tree JSON kiri, tutup semua tab, folder & pindah request

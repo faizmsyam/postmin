@@ -13,8 +13,9 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 
 - Method GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.
 - Tab Params, Headers, Auth, Body, Scripts.
-- Body: none, JSON, raw, GraphQL, `x-www-form-urlencoded`, dan `multipart/form-data`
-  (field teks + unggah file, `{{var}}` di-resolve per field).
+- Body: none, JSON, raw, GraphQL, `x-www-form-urlencoded` (dengan **Bulk edit**: tempel
+  banyak field `key=value` sekaligus), dan `multipart/form-data` (field teks + unggah file).
+  `{{var}}` di-resolve per field di semua tipe form.
 - Auth: No Auth, Bearer, Basic, API Key (header atau query).
 - Timeout, follow redirect, dan opsi verifikasi TLS.
 - Multi-tab request, shortcut `Cmd/Ctrl+Enter` untuk kirim, `Cmd/Ctrl+S` untuk simpan.
@@ -28,7 +29,8 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 
 **Organisasi**
 
-- Sidebar tree: workspace → collection → folder → request, dengan pencarian (`Cmd/Ctrl+K`).
+- Sidebar tree: workspace → collection → folder → request, dengan pencarian (`Cmd/Ctrl+K`) yang
+  menampilkan header folder induk beserta aksinya, bukan hanya baris request.
   Klik dua kali pada folder atau request untuk mengganti namanya.
 - Workspace personal atau tim (role owner/editor/viewer), dan tombol `＋` di sidebar untuk
   membuat koleksi kosong baru tanpa meninggalkan halaman.
@@ -97,14 +99,33 @@ docker-compose.yml  jalankan semuanya dengan satu perintah
 
 ## Instalasi
 
+Repo: <https://github.com/misbachulmunir/postmin> (privat untuk sementara, jadi butuh akses
+dari pemilik repo).
+
 ### 1. Docker (cara tercepat)
 
 Butuh Docker + Docker Compose.
 
 ```bash
-git clone <url-repo-ini> postmin
+git clone https://github.com/misbachulmunir/postmin.git postmin
 cd postmin
 docker compose up --build
+```
+
+Repo masih privat: clone akan meminta kredensial GitHub. Pakai SSH bila sudah punya key
+di akun itu, atau personal access token (scope `repo`) sebagai password HTTPS:
+
+```bash
+git clone git@github.com:misbachulmunir/postmin.git postmin
+# atau
+git clone https://USERNAME:TOKEN@github.com/misbachulmunir/postmin.git postmin
+```
+
+Sudah punya salinan repo (mis. hasil unduhan ZIP)? Cukup masuk ke foldernya, isi
+`docker-compose.yml` tidak bergantung pada `.git`:
+
+```bash
+cd postmin && docker compose up --build
 ```
 
 Buka **http://localhost:8085**, lalu daftar akun. Data tersimpan di volume
@@ -114,6 +135,9 @@ Port host sengaja 8085, bukan 8080: banyak API dev memakai 8080. Di dalam
 container aplikasi listen di 8090.
 
 Berhenti: `docker compose down`. Hapus data juga: `docker compose down -v`.
+
+Update ke versi terbaru: `git pull` lalu `docker compose up --build -d`. Volume
+`postmin-data` tidak disentuh, jadi akun, koleksi, dan secret tetap ada.
 
 ### 2. Mode dev (hot reload)
 
