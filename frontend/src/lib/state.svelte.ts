@@ -94,8 +94,9 @@ export function addRequest() {
 		method: 'GET',
 		url: 'https://httpbin.org/get',
 		headers: [],
-		auth: { type: 'none' },
-		body: { type: 'none' }
+		auth: { type: 'inherit' },
+		body: { type: 'none' },
+		disabled_headers: []
 	};
 	app.collection.requests = [...app.collection.requests, r];
 	openRequest(r);
@@ -207,10 +208,16 @@ export function addFolder(path: string[]): Folder | null {
 	const folder: Folder = {
 		id: crypto.randomUUID().slice(0, 8),
 		name: uniqueName(siblings, 'Folder baru'),
+		// Folder baru tidak mengubah header/auth induk sampai diisi sendiri.
+		headers: [],
+		auth: { type: 'inherit' },
+		headers_enabled: true,
+		auth_enabled: true,
 		folders: [],
 		requests: []
 	};
-	siblings.push(folder);
+	// Folder baru tampil di paling atas supaya langsung terlihat tanpa scroll.
+	siblings.unshift(folder);
 	app.dirty = true;
 	return folder;
 }
@@ -226,6 +233,57 @@ export function renameFolder(folder: Folder, path: string[], name: string) {
 	app.dirty = true;
 }
 
+/**
+ * Ganti nama request. Tab yang terbuka memegang salinan sendiri (openRequest meng-clone),
+ * jadi tab dengan id sama ikut diganti: kalau tidak, `persist` akan menulis nama lama
+ * kembali ke koleksi saat field lain diedit.
+ */
+export function renameRequest(r: ReqDef, name: string): boolean {
+	const next = name.trim();
+	if (!next || next === r.name) return false;
+	r.name = next;
+	const tab = app.tabs.find((t) => t.id === r.id);
+	if (tab) tab.name = next;
+	app.dirty = true;
+	return true;
+}
+
+/**
+ * Pindahkan banyak request sekaligus: yang sudah berada di folder tujuan dilewati, bukan
+ * diduplikasi. Urutan di folder tujuan mengikuti urutan di daftar.
+ */
+export function moveRequests(items: { r: ReqDef; path: string[] }[], to: string[]): number {
+	const dst = to.length ? folderChain(to)?.requests : app.collection.requests;
+	if (!dst) return 0;
+	let moved = 0;
+	const already = new Set(dst.map((x) => x.id));
+	for (const { r, path } of items) {
+		if (path.join('/') === to.join('/')) continue;
+		const src = path.length ? folderChain(path)?.requests : app.collection.requests;
+		if (!src) continue;
+		const i = src.findIndex((x) => x.id === r.id);
+		if (i < 0) continue;
+		const [req] = src.splice(i, 1);
+		if (!already.has(req.id)) {
+			dst.push(req);
+			already.add(req.id);
+			moved++;
+		}
+	}
+	if (moved) app.dirty = true;
+	return moved;
+}
+
+/** Hapus banyak request sekaligus (in-memory); pemanggil yang menyimpan. */
+export function deleteRequestsLocal(items: { r: ReqDef; path: string[] }[]): number {
+	let n = 0;
+	for (const { r, path } of items) {
+		deleteRequestLocal(r, path);
+		n++;
+	}
+	return n;
+}
+
 /** Memindahkan request antar folder; tab-nya tetap terbuka karena id tidak berubah. */
 export function moveRequest(r: ReqDef, from: string[], to: string[]) {
 	if (from.join('/') === to.join('/')) return;
@@ -236,6 +294,69 @@ export function moveRequest(r: ReqDef, from: string[], to: string[]) {
 	if (i < 0) return;
 	dst.push(src.splice(i, 1)[0]);
 	app.dirty = true;
+}
+
+/**
+ * Ganti nama koleksi aktif: nama di dokumen, di daftar koleksi, dan di server. Server
+ * menolak nama kosong atau >100 karakter, jadi validasi itu juga dilakukan di sini.
+ */
+export async function renameCollection(name: string): Promise<boolean> {
+	const next = name.trim();
+	if (!next || next.length > 100 || next === app.collection.name) return false;
+	app.collection.name = next;
+	const entry = app.collections.find((c) => c.id === app.activeCollectionId);
+	if (entry) entry.name = next;
+	app.dirty = true;
+	await saveCollection();
+	return true;
+}
+
+/**
+ * Gabungkan koleksi lain ke koleksi aktif: request dan folder ditambahkan, header digabung
+ * (koleksi aktif menang per nama), auth hanya diambil bila koleksi aktif belum punya.
+ * Folder di akar diganti nama bila bentrok, karena nama folder adalah path di tree.
+ */
+export async function mergeCollection(otherId: number): Promise<number> {
+	if (!app.wsId || otherId === app.activeCollectionId) return 0;
+	const { collection: other } = await dataApi.collection(otherId);
+
+	// Tab memegang salinan sendiri, jadi request yang masuk juga harus unik per id.
+	const incoming = other.requests.map((r) => ({ ...r, id: crypto.randomUUID().slice(0, 8) }));
+	let foldersAdded = 0;
+	for (const f of other.folders) {
+		const clash = app.collection.folders.some((x) => x.name === f.name);
+		const name = clash ? uniqueName(app.collection.folders, f.name) : f.name;
+		app.collection.folders.push(cloneFolder(f, name));
+		foldersAdded++;
+	}
+	app.collection.requests.push(...incoming);
+
+	for (const [k, v] of other.headers ?? []) {
+		if (!k.trim()) continue;
+		if (app.collection.headers.some(([name]) => name.toLowerCase() === k.toLowerCase())) continue;
+		app.collection.headers.push([k, v]);
+	}
+	if (app.collection.auth.type === 'none' && other.auth?.type && other.auth.type !== 'none') {
+		app.collection.auth = { ...other.auth };
+	}
+
+	const added = incoming.length + foldersAdded;
+	if (!added) return 0;
+	app.dirty = true;
+	await saveCollection();
+	return added;
+}
+
+/** Salin folder beserta isinya dengan id baru; `name` menimpa nama akar yang bentrok. */
+function cloneFolder(f: Folder, name = f.name): Folder {
+	return {
+		...f,
+		id: crypto.randomUUID().slice(0, 8),
+		name,
+		headers: [...(f.headers ?? [])],
+		folders: (f.folders ?? []).map((sub) => cloneFolder(sub)),
+		requests: f.requests.map((r) => ({ ...r, id: crypto.randomUUID().slice(0, 8) }))
+	};
 }
 
 // ---------- bootstrap ----------
@@ -334,6 +455,10 @@ export async function createCollection(name: string): Promise<boolean> {
 		const fresh: Collection = {
 			schema_version: 1,
 			name: trimmed,
+			headers: [],
+			auth: { type: 'none' },
+			headers_enabled: true,
+			auth_enabled: true,
 			requests: [],
 			folders: []
 		};

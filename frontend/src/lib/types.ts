@@ -2,9 +2,9 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPT
 
 export const METHODS: Method[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
-export type AuthType = 'none' | 'bearer' | 'basic' | 'api_key';
+export type AuthType = 'none' | 'inherit' | 'bearer' | 'basic' | 'api_key';
 export type ApiKeyLocation = 'header' | 'query';
-export type BodyType = 'none' | 'json' | 'raw' | 'graphql' | 'form_urlencoded';
+export type BodyType = 'none' | 'json' | 'raw' | 'graphql' | 'form_urlencoded' | 'multipart';
 
 export interface Auth {
 	type: AuthType;
@@ -22,6 +22,15 @@ export interface Body {
 	query?: string;
 	variables?: string;
 	fields?: Record<string, string>;
+	/** Multipart: urutan dipertahankan dan nama boleh berulang. */
+	multipart?: MultipartField[];
+}
+
+export interface MultipartField {
+	name: string;
+	value?: string;
+	/** Diisi untuk unggahan; `data` adalah base64. */
+	file?: { file_name: string; content_type: string; data: string };
 }
 
 export interface ReqDef {
@@ -35,6 +44,8 @@ export interface ReqDef {
 	/** Fase 5. Optional so old collections and imports keep working. */
 	pre_request_script?: string;
 	tests?: string;
+	/** Nama header koleksi yang tidak dikirim untuk request ini. */
+	disabled_headers?: string[];
 }
 
 export interface Folder {
@@ -42,6 +53,11 @@ export interface Folder {
 	name: string;
 	folders: Folder[];
 	requests: ReqDef[];
+	/** Header yang diwariskan ke semua request di folder ini dan turunannya. */
+	headers: [string, string][];
+	auth: Auth;
+	headers_enabled: boolean;
+	auth_enabled: boolean;
 }
 
 export interface Collection {
@@ -49,6 +65,14 @@ export interface Collection {
 	name: string;
 	requests: ReqDef[];
 	folders: Folder[];
+	/** Header yang diwarisi semua request; request menang per nama. */
+	headers: [string, string][];
+	/** Auth default koleksi; request dengan auth `inherit` memakai ini. */
+	auth: Auth;
+	/** Matikan seluruh header warisan tanpa menghapus isinya. */
+	headers_enabled: boolean;
+	/** Matikan seluruh auth warisan tanpa menghapus isinya. */
+	auth_enabled: boolean;
 }
 
 export interface Var {

@@ -12,6 +12,7 @@
 		saveCollection
 	} from '#lib/state.svelte';
 	import { scriptApi, sendRequest } from '#lib/api';
+	import { chainFor, describeAuth, resolveInherited } from '#lib/scope';
 	import { METHODS } from '#lib/types';
 	import type { Result } from '#lib/types';
 	import Sidebar from '#lib/components/Sidebar.svelte';
@@ -66,6 +67,19 @@
 	const result = $derived(tab ? (app.results[tab.id] ?? null) : null);
 	const testRun = $derived(tab ? (app.tests[tab.id] ?? null) : null);
 	const sending = $derived(tab ? (app.sending[tab.id] ?? false) : false);
+
+	/**
+	 * Rantai warisan untuk tab aktif: koleksi → folder… Folder ikut menyumbang header/auth,
+	 * jadi server perlu seluruh rantai, bukan hanya koleksi.
+	 */
+	const chain = $derived(tab ? chainFor(app.collection, tab.id) : []);
+	const inherited = $derived(resolveInherited(chain));
+	/** Header warisan yang belum dimatikan di request ini. */
+	const inheritedOn = $derived(
+		inherited.headers.filter(
+			(h) => !(tab?.disabled_headers ?? []).some((d) => d.trim().toLowerCase() === h.name.trim().toLowerCase())
+		)
+	);
 	let testing = $state(false);
 
 	const queryPairs = $derived.by(() => {
@@ -116,7 +130,14 @@
 		app.sending[tab.id] = true;
 		app.tests[tab.id] = { tests: [], logs: [], set: {}, unset: [], error: null };
 		try {
-			const r = await sendRequest(tab, activeEnv().vars, app.wsId ?? undefined);
+			const r = await sendRequest(tab, activeEnv().vars, app.wsId ?? undefined, {
+				// Hanya yang tidak di-uncheck: penyaringan dilakukan di sini karena browser yang
+				// tahu rantai folder-nya, bukan server.
+				headers: inheritedOn.map((h) => [h.name, h.value] as [string, string]),
+				auth: inherited.auth.auth,
+				headers_enabled: true,
+				auth_enabled: true
+			});
 			app.results[tab.id] = r;
 			// Variables a pre-request script set become real environment values, immediately
 			// usable by the next request in this session. Secret values never come back from
@@ -188,6 +209,14 @@
 	}
 	function removeHeader(i: number) {
 		if (tab) tab.headers = tab.headers.filter((_: [string, string], idx: number) => idx !== i);
+	}
+	/** Checkbox header warisan: menulis ke `disabled_headers`, bukan menghapus dari induk. */
+	function toggleInheritedHeader(name: string, on: boolean) {
+		if (!tab) return;
+		const key = name.trim().toLowerCase();
+		const now = (tab.disabled_headers ?? []).filter((d) => d.trim().toLowerCase() !== key);
+		tab.disabled_headers = on ? now : [...now, name];
+		persist(tab);
 	}
 
 	const CONFIG_TABS = $derived(
@@ -488,6 +517,37 @@
 							</div>
 						{:else if editorTab === 'headers'}
 							<div class="min-h-0 flex-1 overflow-auto p-2.5">
+								{#if inherited.headers.length}
+									<div class="mb-3 rounded-lg border border-edge bg-panel-2/60 p-2">
+										<p class="caption mb-1.5 uppercase">
+											Warisan — {inherited.headers.length} header, {describeAuth(inherited.auth.auth)}
+											{#if inherited.auth.from && inherited.auth.auth.type !== 'none'}
+												<span class="text-faint">(dari {inherited.auth.from})</span>
+											{/if}
+										</p>
+										{#each inherited.headers as h (h.name.toLowerCase())}
+											{@const off = !inheritedOn.some((x) => x.name === h.name)}
+											<label class="flex items-center gap-2 py-0.5 text-[11px]">
+												<input
+													type="checkbox"
+													checked={!off}
+													onchange={(e) => toggleInheritedHeader(h.name, e.currentTarget.checked)}
+													aria-label="Pakai header warisan {h.name}"
+												/>
+												<span class="w-56 truncate font-mono {off ? 'text-faint line-through' : 'text-dim'}"
+													>{h.name}</span
+												>
+												<span class="min-w-0 flex-1 truncate font-mono {off ? 'text-faint' : 'text-ink/80'}">{h.value}</span
+												>
+												<span class="flex-none text-[10px] text-faint">{h.from}</span>
+											</label>
+										{/each}
+										<p class="mt-1 text-[10.5px] text-faint">
+											Uncheck untuk tidak mengirim header itu dari request ini. Request di bawah juga
+											ikut memakai pilihan ini.
+										</p>
+									</div>
+								{/if}
 								{#if tab.headers.length === 0}
 									<div class="empty">
 										<span>
@@ -531,7 +591,20 @@
 								<button class="btn mt-1.5 ml-6" onclick={addHeader}>+ Header</button>
 							</div>
 						{:else if editorTab === 'auth'}
-							<AuthEditor request={tab} onchange={() => persist(tab)} />
+							<div class="flex min-h-0 flex-col">
+								<AuthEditor auth={tab.auth} onchange={() => persist(tab)} />
+								{#if tab.auth.type === 'inherit' || (tab.auth.type === 'none' && inherited.auth.auth.type !== 'none')}
+									<p class="border-t border-edge px-3 py-2 text-[11px] text-dim">
+										{#if tab.auth.type === 'inherit'}
+											Efektif: <span class="text-ink">{describeAuth(inherited.auth.auth)}</span>
+											<span class="text-faint">dari {inherited.auth.from}</span>
+										{:else}
+											Auth warisan ({describeAuth(inherited.auth.auth)} dari {inherited.auth.from})
+											<span class="text-faint">dimatikan untuk request ini.</span>
+										{/if}
+									</p>
+								{/if}
+							</div>
 						{:else if editorTab === 'body'}
 							<BodyEditor request={tab} onchange={() => persist(tab)} />
 						{:else}

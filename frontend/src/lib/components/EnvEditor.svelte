@@ -47,7 +47,7 @@
 		<button class="btn ml-auto" onclick={saveEnvironment}>Simpan</button>
 	</div>
 
-	<div class="min-h-0 flex-1 overflow-auto p-3">
+	<div class="min-h-0 flex-1 overflow-auto p-3 pb-12">
 		{#if pairs.length === 0}
 			<p class="text-xs text-dim">
 				Belum ada variabel. Tambahkan misalnya <code>base_url</code> lalu pakai

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	/**
 	 * Satu pertanyaan teks, bukan window.prompt: bisa diberi label, validasi, dan gaya
 	 * yang sama dengan dialog lain. Enter mengirim, Escape membatalkan.
@@ -7,6 +8,8 @@
 		title,
 		label,
 		placeholder = '',
+		/** Isi awal; dipakai saat mengganti nama yang sudah ada. */
+		initial = '',
 		submitLabel = 'Buat',
 		onsubmit,
 		oncancel
@@ -14,12 +17,15 @@
 		title: string;
 		label: string;
 		placeholder?: string;
+		initial?: string;
 		submitLabel?: string;
 		onsubmit: (value: string) => void;
 		oncancel: () => void;
 	} = $props();
 
-	let draft = $state('');
+	// Dialog selalu di-mount ulang (`{#if}`), jadi nilai awal dibaca sekali di sini; itulah
+	// yang diinginkan untuk rename, bukan ikut berubah saat prop berubah.
+	let draft = $state(untrack(() => initial));
 	let inputEl = $state<HTMLInputElement | null>(null);
 
 	$effect(() => {

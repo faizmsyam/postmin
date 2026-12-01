@@ -13,7 +13,10 @@ use axum::{
     Json,
 };
 use futures_util::StreamExt;
-use postmin_core::{Auth as CoreAuth, Body as CoreBody, Method, Request as CoreRequest, Var};
+use postmin_core::{
+    Auth as CoreAuth, Body as CoreBody, Method, MultipartField as CoreMultipartField,
+    Request as CoreRequest, Var,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -36,6 +39,10 @@ pub struct SendRequest {
     /// from the resolver, so environment values never reached the target.
     #[serde(default)]
     pub body_fields: Option<BTreeMap<String, String>>,
+    /// Multipart fields, dikirim terstruktur (bukan teks) supaya server bisa me-resolve
+    /// `{{var}}` per field dan menghitung boundary dari isi.
+    #[serde(default)]
+    pub multipart: Option<Vec<CoreMultipartField>>,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
     #[serde(default = "yes")]
@@ -55,6 +62,12 @@ pub struct SendRequest {
     /// round-trips through the browser.
     #[serde(default)]
     pub auth: Option<CoreAuth>,
+    /// Header + auth level koleksi. Request yang sedang diedit bisa belum tersimpan, jadi
+    /// browser mengirim default koleksi yang aktif dan server menggabungkannya di sini.
+    #[serde(default)]
+    pub collection_headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub collection_auth: CoreAuth,
     /// Run `pre_request` before sending. The script's `pm.environment.set` values are
     /// returned in `x-postmin-script` so the UI can persist them deliberately.
     #[serde(default)]
@@ -187,6 +200,9 @@ pub async fn send(
                     fields: fields.clone(),
                 })
             }
+            (Some("multipart"), _) => Some(CoreBody::Multipart {
+                fields: req.multipart.clone().unwrap_or_default(),
+            }),
             _ => req
                 .body
                 .as_ref()
@@ -212,7 +228,14 @@ pub async fn send(
             .headers
             .insert("content-type".to_string(), ct.to_string());
     }
-    let rendered = postmin_core::render(&core_req, &[&vars]);
+    let rendered = postmin_core::render_with_defaults(
+        &core_req,
+        &[&vars],
+        Some(&postmin_core::Defaults {
+            headers: req.collection_headers.clone(),
+            auth: req.collection_auth.clone(),
+        }),
+    );
 
     let timeout_ms = req
         .timeout_ms

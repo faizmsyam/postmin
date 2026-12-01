@@ -1,5 +1,7 @@
 import type {
+	ApiKeyLocation,
 	Auth,
+	AuthType,
 	Body,
 	Collection,
 	CollectionSummary,
@@ -7,6 +9,7 @@ import type {
 	Folder,
 	HistoryEntry,
 	Method,
+	MultipartField,
 	ReqDef,
 	Result,
 	RunDone,
@@ -29,8 +32,10 @@ export function newRequest(name = 'Request baru'): ReqDef {
 		method: 'GET',
 		url: 'https://httpbin.org/get',
 		headers: [],
-		auth: noAuth(),
-		body: noBody()
+		// Default: ikut auth koleksi. Aplikasi baru yang tanpa auth koleksi tidak terpengaruh.
+		auth: { type: 'inherit' },
+		body: noBody(),
+		disabled_headers: []
 	};
 }
 
@@ -46,6 +51,10 @@ export function demoCollection(): Collection {
 	const folder: Folder = {
 		id: uid(),
 		name: 'httpbin',
+		headers: [],
+		auth: { type: 'inherit' },
+		headers_enabled: true,
+		auth_enabled: true,
 		folders: [],
 		requests: [
 			req('GET query', 'GET', '{{base_url}}/get?hello=world'),
@@ -64,6 +73,10 @@ export function demoCollection(): Collection {
 	return {
 		schema_version: 1,
 		name: 'Demo',
+		headers: [],
+		auth: noAuth(),
+		headers_enabled: true,
+		auth_enabled: true,
 		requests: [req('Health API', 'GET', '/api/health')],
 		folders: [folder]
 	};
@@ -305,7 +318,8 @@ export async function fetchPublicCollection(
 export async function sendRequest(
 	r: ReqDef,
 	vars: Record<string, Var>,
-	workspaceId?: number
+	workspaceId?: number,
+	defaults?: { headers: [string, string][]; auth: Auth; headers_enabled: boolean; auth_enabled: boolean }
 ): Promise<Result> {
 	const started = performance.now();
 	const bodyText = buildBody(r);
@@ -323,8 +337,17 @@ export async function sendRequest(
 				// Dikirim mentah: server yang resolve {{var}} lalu encode. Kalau di-encode di
 				// sini, placeholder jadi %7B%7B...%7D%7D dan resolver tidak melihatnya.
 				body_fields: r.body.type === 'form_urlencoded' ? (r.body.fields ?? {}) : null,
+				multipart: r.body.type === 'multipart' ? (r.body.multipart ?? []) : null,
 				vars,
-				auth: toCoreAuth(r.auth),
+				auth: toCoreAuth(r.auth) ?? { type: 'inherit' },
+				disabled_headers: r.disabled_headers ?? [],
+				// Default koleksi dikirim apa adanya: request yang sedang diedit mungkin belum
+				// tersimpan, jadi server tidak bisa membacanya sendiri dari database.
+				collection_headers: defaults?.headers_enabled === false ? {} : headersToMap(defaults?.headers ?? []),
+				collection_auth:
+					defaults?.auth_enabled === false
+						? { type: 'none' }
+						: (toCoreAuth(defaults?.auth ?? noAuth()) ?? { type: 'none' }),
 				pre_request: r.pre_request_script ?? '',
 				workspace_id: workspaceId ?? null,
 				request_name: r.name,
@@ -426,7 +449,8 @@ function toCoreRequest(r: ReqDef) {
 		auth: toCoreAuth(r.auth),
 		body: toCoreBody(r.body),
 		pre_request_script: r.pre_request_script ?? '',
-		tests: r.tests ?? ''
+		tests: r.tests ?? '',
+		disabled_headers: r.disabled_headers ?? []
 	};
 }
 
@@ -440,6 +464,8 @@ function toCoreBody(b: Body) {
 			return { type: 'graphql', query: b.query ?? '', variables: b.variables ?? '{}' };
 		case 'form_urlencoded':
 			return { type: 'form_urlencoded', fields: b.fields ?? {} };
+		case 'multipart':
+			return { type: 'multipart', fields: b.multipart ?? [] };
 		default:
 			return null;
 	}
@@ -452,12 +478,28 @@ function fromCoreCollection(raw: unknown): Collection {
 		name?: string;
 		requests?: unknown[];
 		folders?: unknown[];
+		headers?: Record<string, string>;
+		auth?: unknown;
+		headers_enabled?: boolean;
+		auth_enabled?: boolean;
 	};
 	const mapFolder = (f: unknown): Folder => {
-		const x = f as { name?: string; folders?: unknown[]; requests?: unknown[] };
+		const x = f as {
+			name?: string;
+			folders?: unknown[];
+			requests?: unknown[];
+			headers?: Record<string, string>;
+			auth?: unknown;
+			headers_enabled?: boolean;
+			auth_enabled?: boolean;
+		};
 		return {
 			id: crypto.randomUUID().slice(0, 8),
 			name: x.name ?? '',
+			headers: Object.entries(x.headers ?? {}),
+			auth: fromCoreAuth(x.auth ?? { type: 'inherit' }),
+			headers_enabled: x.headers_enabled !== false,
+			auth_enabled: x.auth_enabled !== false,
 			folders: (x.folders ?? []).map(mapFolder),
 			requests: (x.requests ?? []).map(fromCoreRequest)
 		};
@@ -465,8 +507,33 @@ function fromCoreCollection(raw: unknown): Collection {
 	return {
 		schema_version: c.schema_version ?? 1,
 		name: c.name ?? 'Untitled',
+		headers: Object.entries(c.headers ?? {}),
+		auth: fromCoreAuth((c as { auth?: unknown }).auth),
+		headers_enabled: (c as { headers_enabled?: boolean }).headers_enabled !== false,
+		auth_enabled: (c as { auth_enabled?: boolean }).auth_enabled !== false,
 		requests: (c.requests ?? []).map(fromCoreRequest),
 		folders: (c.folders ?? []).map(mapFolder)
+	};
+}
+
+function fromCoreAuth(raw: unknown): Auth {
+	const a = (raw ?? {}) as {
+		type?: AuthType;
+		token?: string;
+		username?: string;
+		password?: string;
+		name?: string;
+		value?: string;
+		location?: ApiKeyLocation;
+	};
+	return {
+		type: a.type ?? 'none',
+		token: a.token,
+		username: a.username,
+		password: a.password,
+		name: a.name,
+		value: a.value,
+		location: a.location
 	};
 }
 
@@ -487,6 +554,7 @@ function fromCoreRequest(raw: unknown): ReqDef {
 		method: r.method ?? 'GET',
 		url: r.url ?? '',
 		headers: Object.entries(r.headers ?? {}),
+		disabled_headers: (raw as { disabled_headers?: string[] }).disabled_headers ?? [],
 		pre_request_script: (raw as { pre_request_script?: string }).pre_request_script ?? '',
 		tests: (raw as { tests?: string }).tests ?? '',
 		auth: {
@@ -503,7 +571,12 @@ function fromCoreRequest(raw: unknown): ReqDef {
 			content: body.content,
 			query: body.query,
 			variables: body.variables,
-			fields: body.fields as unknown as Record<string, string>
+			fields: body.fields as unknown as Record<string, string>,
+			// Core memakai `fields` untuk multipart juga (array), UI memakai `multipart`.
+			multipart:
+				body.type === 'multipart'
+					? ((body.fields as unknown as MultipartField[]) ?? [])
+					: undefined
 		}
 	};
 }
@@ -511,12 +584,20 @@ function fromCoreRequest(raw: unknown): ReqDef {
 function toCoreCollection(c: Collection) {
 	const mapFolder = (f: Folder): unknown => ({
 		name: f.name,
+		headers: headersToMap(f.headers ?? []),
+		auth: toCoreAuth(f.auth ?? { type: 'inherit' }) ?? { type: 'inherit' },
+		headers_enabled: f.headers_enabled !== false,
+		auth_enabled: f.auth_enabled !== false,
 		folders: f.folders.map(mapFolder),
 		requests: f.requests.map(toCoreRequest)
 	});
 	return {
 		schema_version: c.schema_version ?? 1,
 		name: c.name,
+		headers: headersToMap(c.headers ?? []),
+		auth: toCoreAuth(c.auth ?? noAuth()) ?? { type: 'none' },
+		headers_enabled: c.headers_enabled !== false,
+		auth_enabled: c.auth_enabled !== false,
 		requests: c.requests.map(toCoreRequest),
 		folders: c.folders.map(mapFolder)
 	};
@@ -525,6 +606,11 @@ function toCoreCollection(c: Collection) {
 /** Map UI auth ke bentuk yang dibaca `postmin_core::Auth` (tagged by `type`). */
 function toCoreAuth(a: Auth): unknown {
 	switch (a.type) {
+		case 'inherit':
+			return { type: 'inherit' };
+		// `noauth` eksplisit, bukan null: null berarti "warisi koleksi".
+		case 'none':
+			return { type: 'none' };
 		case 'bearer':
 			return { type: 'bearer', token: a.token ?? '' };
 		case 'basic':

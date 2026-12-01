@@ -13,8 +13,16 @@
 		onaddfolder?: (path: string[]) => void;
 		/** Ganti nama folder; `path` adalah path induknya. */
 		onrenamefolder?: (folder: Folder, path: string[], name: string) => void;
+		/** Ganti nama request; `path` adalah folder tempatnya (kosong = akar). */
+		onrenamerequest?: (r: ReqDef, path: string[], name: string) => void;
+		/** Buka setelan header/auth sebuah folder; `path` termasuk nama folder itu. */
+		onscopefolder?: (path: string[]) => void;
 		/** Pindahkan request dari `from` ke `to` (path kosong = akar koleksi). */
 		onmove?: (r: ReqDef, from: string[], to: string[]) => void;
+		/** Pindahkan banyak request sekaligus (hasil shift/ctrl-klik). */
+		onmovemany?: (items: { r: ReqDef; path: string[] }[], to: string[]) => void;
+		/** Hapus banyak request sekaligus. */
+		ondeletemany?: (items: { r: ReqDef; path: string[] }[]) => void;
 	}
 	let {
 		collection,
@@ -24,7 +32,11 @@
 		ondeletefolder,
 		onaddfolder,
 		onrenamefolder,
-		onmove
+		onrenamerequest,
+		onscopefolder,
+		onmove,
+		onmovemany,
+		ondeletemany
 	}: Props = $props();
 
 	const open = $state<Record<string, boolean>>({});
@@ -153,19 +165,132 @@
 		renaming = null;
 		onrenamefolder?.(f, path, renameDraft);
 	}
+
+	/**
+	 * Seleksi banyak request. Shift+klik menandai rentang dari jangkar terakhir, Ctrl/Cmd+klik
+	 * menambah/mencabut satu baris. Aksi massal memakai daftar ini, bukan tab yang terbuka.
+	 */
+	let marked = $state<string[]>([]);
+	let anchorId = $state<string | null>(null);
+
+	/** Semua request dalam urutan tampil, untuk menghitung rentang shift+klik. */
+	const flatOrder = $derived.by(() => {
+		const out: { r: ReqDef; path: string[] }[] = [];
+		const walk = (list: ReqDef[], path: string[]) => {
+			for (const r of list) out.push({ r, path });
+		};
+		const walkFolders = (folders: Folder[], path: string[]) => {
+			for (const f of folders) {
+				walk(f.requests, [...path, f.name]);
+				walkFolders(f.folders, [...path, f.name]);
+			}
+		};
+		walk(collection.requests, []);
+		walkFolders(collection.folders, []);
+		return out;
+	});
+
+	const markedItems = $derived(flatOrder.filter((x) => marked.includes(x.r.id)));
+
+	function toggleMark(r: ReqDef, e: MouseEvent) {
+		if (e.shiftKey && anchorId) {
+			const ids = flatOrder.map((x) => x.r.id);
+			const a = ids.indexOf(anchorId);
+			const b = ids.indexOf(r.id);
+			if (a >= 0 && b >= 0) {
+				const [from, to] = a <= b ? [a, b] : [b, a];
+				marked = [...new Set([...marked, ...ids.slice(from, to + 1)])];
+				return;
+			}
+		}
+		marked = marked.includes(r.id) ? marked.filter((id) => id !== r.id) : [...marked, r.id];
+		anchorId = r.id;
+	}
+
+	function clearMarks() {
+		marked = [];
+		anchorId = null;
+	}
+
+	/** Menu pindah untuk seleksi: satu entri per folder, plus akar koleksi. */
+	let movingMany = $state<{ x: number; y: number } | null>(null);
+
+	function startMoveMany(e: MouseEvent) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		movingMany = { x: Math.min(r.left, window.innerWidth - 220), y: r.bottom + 4 };
+	}
+
+	function moveManyTo(to: string[]) {
+		onmovemany?.(markedItems, to);
+		movingMany = null;
+		clearMarks();
+	}
+
+	/** Rename request: pola sama dengan folder, input menggantikan barisnya. */
+	let renamingReq = $state<ReqDef | null>(null);
+	let reqRenameDraft = $state('');
+	let reqRenameEl = $state<HTMLInputElement | null>(null);
+
+	$effect(() => {
+		if (renamingReq) reqRenameEl?.select();
+	});
+
+	function beginRenameReq(r: ReqDef) {
+		renamingReq = r;
+		reqRenameDraft = r.name;
+	}
+
+	function commitRenameReq(r: ReqDef, path: string[]) {
+		if (renamingReq !== r) return;
+		renamingReq = null;
+		onrenamerequest?.(r, path, reqRenameDraft);
+	}
 </script>
 
 {#snippet req(r: ReqDef, depth: number, path: string[])}
 	<div class="group flex items-center">
-		<button
-			class="row {activeId === r.id ? 'row-on' : ''}"
-			style="padding-left: {depth * 12 + 10}px"
-			onclick={() => onopen(r)}
-			aria-current={activeId === r.id ? 'true' : undefined}
-		>
-			<span class="badge-method {METHOD_STYLE[r.method] ?? METHOD_STYLE.GET}">{r.method}</span>
-			<span class="truncate">{r.name}</span>
-		</button>
+		{#if renamingReq === r}
+			<input
+				class="mx-1 min-w-0 flex-1 rounded border border-edge bg-bg px-1 py-0.5 text-[11px]"
+				bind:value={reqRenameDraft}
+				bind:this={reqRenameEl}
+				maxlength="100"
+				aria-label="Nama request"
+				onblur={() => commitRenameReq(r, path)}
+				onkeydown={(e) => {
+					if (e.key === 'Enter') commitRenameReq(r, path);
+					if (e.key === 'Escape') renamingReq = null;
+				}}
+			/>
+		{:else}
+			<button
+				class="row {activeId === r.id && !marked.includes(r.id) ? 'row-on' : ''} {marked.includes(r.id)
+					? 'row-mark'
+					: ''}"
+				style="padding-left: {depth * 12 + 10}px"
+				onclick={(e) => {
+					// Shift/Ctrl/Cmd = pilih, bukan buka. Klik biasa tetap membuka tab.
+					if (e.shiftKey || e.metaKey || e.ctrlKey) {
+						e.preventDefault();
+						toggleMark(r, e);
+						return;
+					}
+					onopen(r);
+				}}
+				ondblclick={() => onrenamerequest && beginRenameReq(r)}
+				title={onrenamerequest
+					? 'Klik dua kali untuk ganti nama · Shift/Ctrl+klik untuk menandai'
+					: 'Shift/Ctrl+klik untuk menandai'}
+				aria-pressed={marked.includes(r.id)}
+				aria-current={activeId === r.id ? 'true' : undefined}
+			>
+				{#if marked.includes(r.id)}
+					<span class="flex-none text-[10px] text-accent" aria-hidden="true">✓</span>
+				{/if}
+				<span class="badge-method {METHOD_STYLE[r.method] ?? METHOD_STYLE.GET}">{r.method}</span>
+				<span class="truncate">{r.name}</span>
+			</button>
+		{/if}
 		{#if onmove}
 			<button
 				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
@@ -210,8 +335,19 @@
 			>
 				<span class="chev" aria-hidden="true">{open[f.id] === false ? '▸' : '▾'}</span>
 				<span class="truncate">{f.name}</span>
+				{#if (f.headers?.length ?? 0) || (f.auth && f.auth.type !== 'inherit')}
+					<span class="flex-none rounded px-1 text-[9px] text-accent" title="Folder ini punya header/auth sendiri">h</span>
+				{/if}
 				<span class="ml-auto flex-none text-[10px] tabular-nums text-faint">{countAll(f)}</span>
 			</button>
+			{#if onscopefolder}
+				<button
+					class="flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+					title="Header & auth folder {f.name}"
+					aria-label="Setelan folder {f.name}"
+					onclick={() => onscopefolder([...path, f.name])}>⚙</button
+				>
+			{/if}
 			{#if onaddfolder}
 				<button
 					class="flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
@@ -256,7 +392,7 @@
 	</button>
 {/snippet}
 
-<nav class="h-full overflow-y-auto pb-2" aria-label="Koleksi">
+<nav class="h-full overflow-y-auto pb-12" aria-label="Koleksi">
 	<div class="sticky top-0 z-10 flex gap-1.5 bg-sidebar px-2.5 pb-2 pt-2.5">
 		<div class="relative min-w-0 flex-1">
 			<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-faint"
@@ -320,7 +456,59 @@
 			</div>
 		{/if}
 	{/if}
+{#if marked.length > 0}
+	<div
+		class="sticky bottom-0 z-10 mx-2 mb-1 flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2 py-1.5 shadow-lg"
+		role="region"
+		aria-label="Aksi untuk {marked.length} request terpilih"
+	>
+		<span class="text-[11px] text-ink">{marked.length} dipilih</span>
+		<button class="btn ml-auto px-2 py-0.5" onclick={startMoveMany}>⇢ Pindah…</button>
+		{#if ondeletemany}
+			<button
+				class="btn btn-danger px-2 py-0.5"
+				onclick={() => {
+					ondeletemany(markedItems);
+					clearMarks();
+				}}>Hapus</button
+			>
+		{/if}
+		<button class="icon-btn" aria-label="Batalkan pilihan" title="Batalkan pilihan" onclick={clearMarks}
+			>×</button
+		>
+	</div>
+{/if}
+
 </nav>
+
+{#if movingMany}
+	<button
+		class="fixed inset-0 z-20 cursor-default"
+		aria-label="Tutup menu pindah"
+		onclick={() => (movingMany = null)}></button
+	>
+	<div
+		class="fixed z-30 max-h-72 w-52 overflow-y-auto rounded border border-edge bg-panel py-1 shadow-2xl"
+		style="left: {movingMany.x}px; top: {movingMany.y}px"
+		role="menu"
+		aria-label="Pindahkan {marked.length} request"
+	>
+		{#each allFolders as f (f.label)}
+			<button
+				class="block w-full truncate px-2 py-1 text-left text-[11px] hover:bg-white/10"
+				role="menuitem"
+				onclick={() => moveManyTo(f.path)}>{f.label}</button
+			>
+		{:else}
+			<p class="px-2 py-1 text-[11px] text-dim">Belum ada folder.</p>
+		{/each}
+		<button
+			class="mt-1 block w-full border-t border-edge px-2 py-1 text-left text-[11px] hover:bg-white/10"
+			role="menuitem"
+			onclick={() => moveManyTo([])}>↑ Akar koleksi</button
+		>
+	</div>
+{/if}
 
 {#if moving}
 	<!-- Backdrop transparan: klik di mana pun menutup menu. -->
@@ -384,6 +572,13 @@
 		background: var(--color-accent-soft);
 		box-shadow: inset 2px 0 0 var(--color-accent);
 		color: #ffffff;
+	}
+	/* Baris yang ditandai untuk aksi massal: jelas beda dari tab aktif, tetap terbaca. */
+	.row-mark,
+	.row-mark:hover {
+		background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+		box-shadow: inset 2px 0 0 var(--color-accent);
+		color: var(--color-ink);
 	}
 	.row-folder {
 		font-weight: 600;

@@ -6,11 +6,15 @@
 		deleteCollection,
 		deleteFolderLocal,
 		deleteRequestLocal,
+		deleteRequestsLocal,
 		loadWorkspaces,
 		logout,
 		moveRequest,
+		moveRequests,
 		openCollection,
+		renameCollection,
 		renameFolder,
+		renameRequest,
 		saveCollection
 	} from '#lib/state.svelte';
 	import { dataApi } from '#lib/api';
@@ -19,6 +23,8 @@
 	import EnvEditor from '#lib/components/EnvEditor.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import PromptDialog from '#lib/components/PromptDialog.svelte';
+	import ScopeDialog from '#lib/components/ScopeDialog.svelte';
+	import MergeDialog from '#lib/components/MergeDialog.svelte';
 
 	let {
 		onopen,
@@ -60,6 +66,34 @@
 	async function submitCreate(name: string) {
 		creating = false;
 		await createCollection(name);
+	}
+
+	let merging = $state(false);
+	let renamingCollection = $state(false);
+
+	/** Setelan header/auth satu level: `null` = koleksi, array = path folder. */
+	let scopePath = $state<string[] | null | undefined>(undefined);
+
+	const scopeTarget = $derived.by(() => {
+		if (scopePath === undefined) return null;
+		if (scopePath === null) {
+			return { level: app.collection, title: 'Koleksi', subtitle: app.collection.name };
+		}
+		let folders = app.collection.folders;
+		let found: Folder | null = null;
+		for (const name of scopePath) {
+			found = folders.find((x) => x.name === name) ?? null;
+			if (!found) return null;
+			folders = found.folders;
+		}
+		return found
+			? { level: found, title: 'Folder', subtitle: scopePath.join(' / ') }
+			: null;
+	});
+
+	/** Setelan yang diwarisi request aktif, untuk ditampilkan di tab Headers. */
+	async function saveScope() {
+		await saveCollection();
 	}
 
 	async function refreshHistory() {
@@ -152,6 +186,32 @@
 	async function move(r: ReqDef, from: string[], to: string[]) {
 		moveRequest(r, from, to);
 		await saveCollection();
+	}
+
+	/** Aksi massal dari seleksi di tree: ubah dulu di memori, lalu simpan sekali. */
+	async function moveMany(items: { r: ReqDef; path: string[] }[], to: string[]) {
+		if (moveRequests(items, to)) await saveCollection();
+	}
+
+	function removeMany(items: { r: ReqDef; path: string[] }[]) {
+		pending = {
+			title: 'Hapus request terpilih?',
+			message: `${items.length} request akan dihapus dari koleksi.`,
+			detail: items
+				.slice(0, 5)
+				.map((x) => x.r.name)
+				.join(', ') + (items.length > 5 ? ', …' : ''),
+			confirmLabel: `Hapus ${items.length} request`,
+			run: async () => {
+				deleteRequestsLocal(items);
+				await saveCollection();
+			}
+		};
+	}
+
+	/** Sama seperti rename folder: ubah dulu, lalu simpan; gagal simpan tetap menampilkan error. */
+	async function renameReq(r: ReqDef, _path: string[], name: string) {
+		if (renameRequest(r, name)) await saveCollection();
 	}
 
 	const TABS = [
@@ -273,9 +333,15 @@
 	<div class="min-h-0 flex-1">
 		{#if app.sidebar === 'collection'}
 			<div class="flex items-center justify-between gap-2 px-3 pb-1 pt-2.5">
-				<span class="caption min-w-0 truncate uppercase">
+				<button
+					class="caption min-w-0 truncate rounded px-1 text-left uppercase hover:bg-white/5 hover:text-ink focus:text-ink"
+					title="Ganti nama koleksi"
+					aria-label="Ganti nama koleksi"
+					onclick={() => (renamingCollection = true)}
+					disabled={!app.activeCollectionId}
+				>
 					{app.collection.name}{app.dirty ? ' •' : ''}
-				</span>
+				</button>
 				<span class="flex flex-none items-center gap-1.5">
 					<span class="text-[10px] tabular-nums text-faint">{requestCount}</span>
 					{#if app.collections.length}
@@ -288,6 +354,19 @@
 							{#each app.collections as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
 						</select>
 					{/if}
+					<button
+						class="icon-btn"
+						title="Header & auth koleksi"
+						aria-label="Setelan koleksi"
+						onclick={() => (scopePath = null)}>⚙</button
+					>
+					<button
+						class="icon-btn"
+						title="Gabung koleksi lain ke koleksi ini"
+						aria-label="Gabung koleksi"
+						disabled={app.collections.length < 2 || !app.activeCollectionId}
+						onclick={() => (merging = true)}>⇄</button
+					>
 					<button
 						class="icon-btn"
 						title="Buat koleksi baru"
@@ -304,10 +383,14 @@
 				ondeletefolder={removeFolder}
 				onaddfolder={createFolder}
 				onrenamefolder={commitRename}
+				onrenamerequest={renameReq}
+				onscopefolder={(path) => (scopePath = path)}
 				onmove={move}
+				onmovemany={moveMany}
+				ondeletemany={removeMany}
 			/>
 		{:else if app.sidebar === 'history'}
-			<div class="h-full overflow-y-auto py-1.5">
+			<div class="h-full overflow-y-auto py-1.5 pb-12">
 				{#if loadingHistory}
 					<div class="flex items-center gap-2 px-3 py-2 text-[11px] text-dim">
 						<span class="size-3 animate-spin rounded-full border border-edge-strong border-t-accent"
@@ -342,6 +425,37 @@
 		{/if}
 	</div>
 </aside>
+
+{#if scopeTarget}
+	<ScopeDialog
+		bind:headers={scopeTarget.level.headers}
+		bind:auth={scopeTarget.level.auth}
+		bind:headersEnabled={scopeTarget.level.headers_enabled}
+		bind:authEnabled={scopeTarget.level.auth_enabled}
+		title={scopeTarget.title}
+		subtitle={scopeTarget.subtitle}
+		onchange={saveScope}
+		onclose={() => (scopePath = undefined)}
+	/>
+{/if}
+
+{#if renamingCollection}
+	<PromptDialog
+		title="Ganti nama koleksi"
+		label="Nama koleksi"
+		initial={app.collection.name}
+		submitLabel="Simpan nama"
+		onsubmit={async (name) => {
+			renamingCollection = false;
+			await renameCollection(name);
+		}}
+		oncancel={() => (renamingCollection = false)}
+	/>
+{/if}
+
+{#if merging}
+	<MergeDialog onclose={() => (merging = false)} />
+{/if}
 
 {#if creating}
 	<PromptDialog

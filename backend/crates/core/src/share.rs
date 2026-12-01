@@ -14,12 +14,58 @@ pub const SECRET_PLACEHOLDER: &str = "{{secret}}";
 
 /// Replace secret values with a placeholder. Devices the frontend/export/link sees.
 pub fn sanitize(c: &Collection) -> Collection {
-    mask_vars(&c.vars);
     let mut out = c.clone();
     out.vars = mask_vars(&c.vars);
+    // Header koleksi bisa memuat token, jadi diperlakukan seperti auth level request.
+    out.headers = mask_auth_headers(&c.headers);
+    out.auth = mask_auth(&c.auth);
     out.folders = c.folders.iter().map(sanitize_folder).collect();
     out.requests = c.requests.iter().map(sanitize_request).collect();
     out
+}
+
+/// Nama header yang lazim membawa kredensial. Nilai header lain dibiarkan: mem-mask
+/// semuanya membuat export tidak berguna, dan placeholder di header biasa malah jadi bug.
+fn is_auth_header(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n == "authorization"
+        || n == "cookie"
+        || n == "x-api-key"
+        || n.ends_with("-token")
+        || n.ends_with("-secret")
+        || n.ends_with("-api-key")
+}
+
+fn mask_auth_headers(headers: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    headers
+        .iter()
+        .map(|(k, v)| {
+            let v = if is_auth_header(k) && !v.contains("{{") {
+                SECRET_PLACEHOLDER.to_string()
+            } else {
+                v.clone()
+            };
+            (k.clone(), v)
+        })
+        .collect()
+}
+
+fn mask_auth(a: &Auth) -> Auth {
+    match a {
+        Auth::Bearer { .. } => Auth::Bearer {
+            token: SECRET_PLACEHOLDER.into(),
+        },
+        Auth::Basic { username, .. } => Auth::Basic {
+            username: username.clone(),
+            password: SECRET_PLACEHOLDER.into(),
+        },
+        Auth::ApiKey { name, location, .. } => Auth::ApiKey {
+            name: name.clone(),
+            value: SECRET_PLACEHOLDER.into(),
+            location: *location,
+        },
+        other => other.clone(),
+    }
 }
 
 fn mask_vars(vars: &BTreeMap<String, Var>) -> BTreeMap<String, Var> {
@@ -42,6 +88,10 @@ fn sanitize_folder(f: &Folder) -> Folder {
     Folder {
         name: f.name.clone(),
         vars: mask_vars(&f.vars),
+        headers: mask_auth_headers(&f.headers),
+        auth: mask_auth(&f.auth),
+        headers_enabled: f.headers_enabled,
+        auth_enabled: f.auth_enabled,
         folders: f.folders.iter().map(sanitize_folder).collect(),
         requests: f.requests.iter().map(sanitize_request).collect(),
     }
@@ -50,21 +100,7 @@ fn sanitize_folder(f: &Folder) -> Folder {
 fn sanitize_request(r: &Request) -> Request {
     let mut r = r.clone();
     // Auth values are the most common secret hiding place; keep the shape, drop the value.
-    r.auth = match r.auth {
-        Some(Auth::Bearer { .. }) => Some(Auth::Bearer {
-            token: SECRET_PLACEHOLDER.into(),
-        }),
-        Some(Auth::Basic { username, .. }) => Some(Auth::Basic {
-            username,
-            password: SECRET_PLACEHOLDER.into(),
-        }),
-        Some(Auth::ApiKey { name, location, .. }) => Some(Auth::ApiKey {
-            name,
-            value: SECRET_PLACEHOLDER.into(),
-            location,
-        }),
-        other => other,
-    };
+    r.auth = r.auth.as_ref().map(mask_auth);
     r
 }
 
@@ -131,11 +167,25 @@ pub fn to_postman(c: &Collection) -> Value {
                         .map(|(k, v)| json!({ "key": k, "value": v, "type": "text" }))
                         .collect::<Vec<_>>()
                 }),
+                Body::Multipart { fields } => json!({
+                    "mode": "formdata",
+                    "formdata": fields
+                        .iter()
+                        .map(|f| match &f.file {
+                            Some(file) => json!({
+                                "key": f.name, "type": "file", "disabled": false,
+                                "src": file.file_name
+                            }),
+                            None => json!({ "key": f.name, "value": f.value, "type": "text" })
+                        })
+                        .collect::<Vec<_>>()
+                }),
                 Body::None => Value::Null,
             };
         }
         if let Some(auth) = &r.auth {
             req["auth"] = match auth {
+                Auth::Inherit => json!({ "type": "inherit" }),
                 Auth::Bearer { token } => json!({
                     "type": "bearer",
                     "bearer": [{ "key": "token", "value": token, "type": "string" }]
@@ -251,6 +301,9 @@ pub fn to_curl(r: &Request) -> String {
                 parts.push(shell_quote(&format!("{name}: {value}")));
             }
             Auth::None => {}
+            // Inherit tidak pernah punya nilai sendiri; curl tidak bisa menyatakannya,
+            // jadi yang dibawa adalah auth efektif koleksi (sudah digabung sebelum export).
+            Auth::Inherit => {}
         }
     }
     if let Some(body) = &r.body {
@@ -263,6 +316,8 @@ pub fn to_curl(r: &Request) -> String {
                     .collect::<Vec<_>>()
                     .join("&"),
             ),
+            // cURL: multipart butuh berkas nyata (`-F name=@path`), file base64 tidak bisa dinyatakan.
+            Body::Multipart { .. } => None,
             Body::Graphql { query, variables } => {
                 Some(format!(r#"{{"query":{query},"variables":{variables}}}"#))
             }

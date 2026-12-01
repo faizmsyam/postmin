@@ -9,10 +9,12 @@
 		{ id: 'json', label: 'JSON' },
 		{ id: 'raw', label: 'Raw' },
 		{ id: 'graphql', label: 'GraphQL' },
-		{ id: 'form_urlencoded', label: 'x-www-form-urlencoded' }
+		{ id: 'form_urlencoded', label: 'x-www-form-urlencoded' },
+		{ id: 'multipart', label: 'form-data' }
 	] as const;
 
 	const fieldPairs = $derived(Object.entries(request.body.fields ?? {}));
+	const parts = $derived(request.body.multipart ?? []);
 	const jsonHint = '{\n  "name": "Budi"\n}';
 	const gqlHint = 'query { me { id email } }';
 
@@ -29,6 +31,55 @@
 	function renameField(old: string, next: string) {
 		const entries = Object.entries(request.body.fields ?? {});
 		request.body.fields = Object.fromEntries(entries.map(([k, v]) => (k === old ? [next, v] : [k, v])));
+		onchange();
+	}
+
+	// ---------- multipart ----------
+	function addPart(file = false) {
+		const next = [...parts, file ? { name: '', file: { file_name: '', content_type: '', data: '' } } : { name: '', value: '' }];
+		request.body.multipart = next;
+		onchange();
+	}
+	function removePart(i: number) {
+		request.body.multipart = parts.filter((_, idx) => idx !== i);
+		onchange();
+	}
+	/**
+	 * File dibaca di browser dan disimpan base64 di dokumen koleksi: satu jalur untuk UI,
+	 * runner, dan CLI, tanpa server menyentuh filesystem pengguna.
+	 */
+	async function pickFile(i: number, e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		const buf = new Uint8Array(await file.arrayBuffer());
+		let bin = '';
+		for (const b of buf) bin += String.fromCharCode(b);
+		request.body.multipart = parts.map((p, idx) =>
+			idx === i
+				? {
+						name: p.name || file.name.replace(/\.[^.]+$/, ''),
+						file: {
+							file_name: file.name,
+							content_type: file.type || 'application/octet-stream',
+							data: btoa(bin)
+						}
+					}
+				: p
+		);
+		input.value = '';
+		onchange();
+	}
+	function toTextPart(i: number) {
+		request.body.multipart = parts.map((p, idx) => (idx === i ? { name: p.name, value: '' } : p));
+		onchange();
+	}
+	function setPartName(i: number, name: string) {
+		request.body.multipart = parts.map((p, idx) => (idx === i ? { ...p, name } : p));
+		onchange();
+	}
+	function setPartValue(i: number, value: string) {
+		request.body.multipart = parts.map((p, idx) => (idx === i ? { ...p, value } : p));
 		onchange();
 	}
 </script>
@@ -56,7 +107,7 @@
 		>
 			{#each TYPES as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
 		</select>
-		{#if request.body.type === 'form_urlencoded'}
+		{#if request.body.type === 'form_urlencoded' || request.body.type === 'multipart'}
 			<span class="text-[11px] text-dim">Content-Type diset otomatis oleh server</span>
 		{/if}
 	</div>
@@ -104,6 +155,62 @@
 				</div>
 			{/each}
 			<button class="btn mt-1" onclick={addField}>+ Field</button>
+		</div>
+	{:else if request.body.type === 'multipart'}
+		<div class="min-h-0 flex-1 overflow-auto p-2">
+			{#if parts.length}
+				<div class="mb-1 flex gap-1.5 pl-1">
+					<span class="caption w-56 uppercase">Field</span>
+					<span class="caption flex-1 uppercase">Value / File</span>
+				</div>
+			{/if}
+			{#each parts as p, i (i)}
+				<div class="mb-1 flex items-center gap-1.5">
+					<input
+						class="field w-56"
+						value={p.name}
+						oninput={(e) => setPartName(i, e.currentTarget.value)}
+						placeholder="field"
+						spellcheck="false"
+						aria-label="Nama field multipart {i + 1}"
+					/>
+					{#if p.file}
+						<span class="min-w-0 flex-1 truncate font-mono text-[11px] text-dim" title={p.file.file_name}>
+							{p.file.file_name || '(belum ada file)'}
+							<span class="text-faint">· {p.file.content_type}</span>
+						</span>
+						<label class="btn flex-none cursor-pointer">
+							Ganti…
+							<input type="file" class="hidden" onchange={(e) => pickFile(i, e)} />
+						</label>
+						<button
+							class="btn flex-none"
+							aria-label="Jadikan field teks {p.name || i + 1}"
+							title="Ganti isi file dengan teks"
+							onclick={() => toTextPart(i)}>Teks</button
+						>
+					{:else}
+						<VarInput
+							class="flex-1"
+							value={p.value ?? ''}
+							onchange={(v) => setPartValue(i, v ?? '')}
+							placeholder="value"
+							label="Nilai field {p.name || i + 1}"
+						/>
+						<label class="btn flex-none cursor-pointer">
+							File…
+							<input type="file" class="hidden" onchange={(e) => pickFile(i, e)} />
+						</label>
+					{/if}
+					<button class="icon-btn flex-none" aria-label="Hapus field {p.name || i + 1}" onclick={() => removePart(i)}
+						>×</button
+					>
+				</div>
+			{/each}
+			<div class="mt-1 flex gap-1.5">
+				<button class="btn" onclick={() => addPart(false)}>+ Field</button>
+				<button class="btn" onclick={() => addPart(true)}>+ File</button>
+			</div>
 		</div>
 	{:else}
 		<div class="flex min-h-0 flex-1 flex-col">

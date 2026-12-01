@@ -11,7 +11,7 @@
 use crate::guard::check_url;
 use crate::{send, Client, Prepared, SendError};
 use postmin_core::script::{self, Host, TestResult};
-use postmin_core::{render, Collection, Request, Var};
+use postmin_core::{Collection, Defaults, Request, Var};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -98,6 +98,8 @@ impl RunReport {
 struct Step<'a> {
     path: Vec<String>,
     scopes: Vec<&'a BTreeMap<String, Var>>,
+    /// Header + auth koleksi yang diwarisi request ini.
+    defaults: Defaults,
     request: &'a Request,
 }
 
@@ -106,36 +108,53 @@ fn steps<'a>(c: &'a Collection) -> Vec<Step<'a>> {
         folder: &'a postmin_core::Folder,
         path: &mut Vec<String>,
         scopes: &mut Vec<&'a BTreeMap<String, Var>>,
+        defaults: Defaults,
         out: &mut Vec<Step<'a>>,
     ) {
         scopes.push(&folder.vars);
+        // Folder menyumbang header/auth ke dirinya sendiri dan semua turunannya.
+        let here = defaults.push(
+            &folder.headers,
+            folder.headers_enabled,
+            &folder.auth,
+            folder.auth_enabled,
+        );
         for r in &folder.requests {
             out.push(Step {
                 path: path.clone(),
                 scopes: scopes.clone(),
+                defaults: here.clone(),
                 request: r,
             });
         }
         for sub in &folder.folders {
             path.push(sub.name.clone());
-            go(sub, path, scopes, out);
+            go(sub, path, scopes, here.clone(), out);
             path.pop();
         }
         scopes.pop();
     }
 
+    let collection_defaults = c.defaults();
     let mut out = Vec::new();
     for r in &c.requests {
         out.push(Step {
             path: Vec::new(),
             scopes: vec![&c.vars],
+            defaults: collection_defaults.clone(),
             request: r,
         });
     }
     for f in &c.folders {
         let mut path = vec![f.name.clone()];
         let mut scopes = vec![&c.vars];
-        go(f, &mut path, &mut scopes, &mut out);
+        go(
+            f,
+            &mut path,
+            &mut scopes,
+            collection_defaults.clone(),
+            &mut out,
+        );
     }
     out
 }
@@ -265,7 +284,7 @@ async fn run_step(
         scopes.push(vars);
     }
 
-    let rendered = render(req, &scopes);
+    let rendered = postmin_core::render_with_defaults(req, &scopes, Some(&step.defaults));
     outcome.url = postmin_core::mask_url(&rendered.url);
     if !rendered.missing.is_empty() {
         outcome.error = Some(format!(

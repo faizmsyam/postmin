@@ -50,11 +50,22 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Auth {
     #[default]
     None,
+    /// Pakai auth milik koleksi. Hanya berarti di level request; koleksi sendiri tidak
+    /// pernah menghasilkan header dari varian ini.
+    Inherit,
     Bearer {
         token: String,
     },
@@ -68,6 +79,12 @@ pub enum Auth {
         #[serde(default)]
         location: ApiKeyLocation,
     },
+}
+
+impl Auth {
+    fn is_none(&self) -> bool {
+        matches!(self, Auth::None)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,6 +113,30 @@ pub enum Body {
     FormUrlencoded {
         fields: BTreeMap<String, String>,
     },
+    /// `multipart/form-data`. Urutan dipertahankan dan nama boleh berulang (array form).
+    Multipart {
+        fields: Vec<MultipartField>,
+    },
+}
+
+/// Satu field multipart. `value` untuk teks; `file` untuk unggahan.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MultipartField {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<FilePart>,
+}
+
+/// Isi file ditulis base64 supaya dokumen koleksi tetap JSON/YAML yang bisa di-diff.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilePart {
+    pub file_name: String,
+    #[serde(default)]
+    pub content_type: String,
+    #[serde(default)]
+    pub data: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,21 +155,54 @@ pub struct Request {
     pub pre_request_script: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tests: String,
+    /// Nama header warisan koleksi yang tidak dikirim untuk request ini (case-insensitive).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_headers: Vec<String>,
 }
 
 fn is_none_auth(a: &Option<Auth>) -> bool {
     matches!(a, None | Some(Auth::None))
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Folder {
     pub name: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, Var>,
+    /// Header yang diwariskan ke semua request di folder ini. Request/anak menang per nama.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// Auth folder. Default `Inherit` = ikut koleksi/induknya.
+    #[serde(default = "inherit")]
+    pub auth: Auth,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub headers_enabled: bool,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub auth_enabled: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<Folder>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requests: Vec<Request>,
+}
+
+fn inherit() -> Auth {
+    Auth::Inherit
+}
+
+impl Default for Folder {
+    fn default() -> Self {
+        Folder {
+            name: String::new(),
+            vars: BTreeMap::new(),
+            headers: BTreeMap::new(),
+            // Folder baru tidak mengubah auth induknya sampai diisi sendiri.
+            auth: Auth::Inherit,
+            headers_enabled: true,
+            auth_enabled: true,
+            folders: Vec::new(),
+            requests: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,10 +212,57 @@ pub struct Collection {
     pub name: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vars: BTreeMap<String, Var>,
+    /// Header yang diwariskan ke semua request. Request menang per nama.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    /// Auth default koleksi; request memakai ini bila auth-nya `inherit`.
+    #[serde(default, skip_serializing_if = "Auth::is_none")]
+    pub auth: Auth,
+    /// `false` = header warisan tidak dikirim, tanpa menghapus isinya.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub headers_enabled: bool,
+    /// `false` = auth warisan tidak diterapkan, tanpa menghapus isinya.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub auth_enabled: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<Folder>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requests: Vec<Request>,
+}
+
+/// Default hasil penggabungan rantai `koleksi → folder → folder`. Sudah resolve: tidak
+/// pernah berisi `Auth::Inherit`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Defaults {
+    pub headers: BTreeMap<String, String>,
+    pub auth: Auth,
+}
+
+impl Defaults {
+    /// Tambahkan satu level rantai (koleksi atau folder) di atas default sebelumnya.
+    /// Level dengan `headers_enabled=false` tidak menyumbang header; `auth == Inherit`
+    /// berarti level ini tidak mengubah auth warisan.
+    pub fn push(
+        mut self,
+        headers: &BTreeMap<String, String>,
+        headers_enabled: bool,
+        auth: &Auth,
+        auth_enabled: bool,
+    ) -> Self {
+        if headers_enabled {
+            for (k, v) in headers {
+                let lower = k.to_ascii_lowercase();
+                // Buang entri lama dengan nama sama (case-insensitive) sebelum menimpa.
+                self.headers
+                    .retain(|existing, _| existing.to_ascii_lowercase() != lower);
+                self.headers.insert(k.clone(), v.clone());
+            }
+        }
+        if auth_enabled && !matches!(auth, Auth::Inherit) {
+            self.auth = auth.clone();
+        }
+        self
+    }
 }
 
 impl Collection {
@@ -150,9 +271,23 @@ impl Collection {
             schema_version: SCHEMA_VERSION,
             name: name.into(),
             vars: BTreeMap::new(),
+            headers: BTreeMap::new(),
+            auth: Auth::None,
+            headers_enabled: true,
+            auth_enabled: true,
             folders: Vec::new(),
             requests: Vec::new(),
         }
+    }
+
+    /// Default dari koleksi saja (level teratas rantai).
+    pub fn defaults(&self) -> Defaults {
+        Defaults::default().push(
+            &self.headers,
+            self.headers_enabled,
+            &self.auth,
+            self.auth_enabled,
+        )
     }
 
     /// Depth-first walk: (path, &Request). Path is the folder chain, e.g. ["users", "admin"].

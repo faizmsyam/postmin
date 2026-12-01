@@ -49,6 +49,14 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/phase4.mjs           # E2E Fase 4 (sharing, halaman publik)
     cd frontend && node e2e/phase5.mjs           # E2E Fase 5 (scripts, tests, runner, versi)
     cd frontend && node e2e/import_json.mjs      # E2E import JSON (paste + unggah file)
+    cd frontend && node e2e/rename_request.mjs   # E2E ganti nama request (inline, simpan, tab)
+    cd frontend && node e2e/multipart.mjs        # E2E body form-data (field, file, variabel, persist)
+    cd frontend && node e2e/scope_inherit.mjs     # E2E warisan header/auth koleksi → folder → request
+    cd frontend && node e2e/merge_collection.mjs  # E2E gabung koleksi (folder, header, auth, sumber utuh)
+    cd frontend && node e2e/rename_collection.mjs # E2E ganti nama koleksi (dialog, simpan, persist)
+    cd frontend && node e2e/sidebar_padding.mjs   # E2E panel kiri: baris terakhir tidak terpotong
+    cd frontend && node e2e/folder_order.mjs      # E2E folder baru muncul di paling atas
+    cd frontend && node e2e/multi_select.mjs      # E2E shift/ctrl+klik: pindah & hapus massal
     cd frontend && node e2e/delete.mjs           # E2E hapus request + koleksi
     cd frontend && node e2e/search.mjs           # E2E pencarian di koleksi
     cd frontend && node e2e/collection_delete.mjs # E2E hapus koleksi (dialog, a11y, kontras)
@@ -58,8 +66,10 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/var_autocomplete.mjs  # E2E autocomplete variabel {{...}}
     cd frontend && node e2e/api_fallback.mjs      # E2E /api tak dikenal -> 404 JSON
     cd frontend && bash e2e/all.sh               # semua suite sekaligus
-    # UI di container:  BASE=http://127.0.0.1:8085 TARGET=http://host.docker.internal:8085 bash e2e/all.sh
-    # (BASE = alamat yang dibuka browser, TARGET = alamat yang dipanggil dari dalam API)
+    # UI di container:  BASE=http://127.0.0.1:8085 TARGET=http://host.docker.internal:8085 \
+    #                   ECHO_HOST=host.docker.internal bash e2e/all.sh
+    # (BASE = alamat yang dibuka browser, TARGET = alamat yang dipanggil dari dalam API,
+    #  ECHO_HOST = alamat yang dipakai API untuk memanggil balik echo server suite multipart)
 
     cd frontend && npm audit                      # 0 vulnerabilities
 
@@ -125,7 +135,7 @@ environment. `--no-scripts` melewati skrip. `-` membaca koleksi dari stdin.
   "timeout_ms":30000, "follow_redirects":true, "verify_tls":true }
 ```
 
-`body_type` (`none`/`json`/`raw`/`graphql`/`form_urlencoded`) hanya dipakai untuk menurunkan
+`body_type` (`none`/`json`/`raw`/`graphql`/`form_urlencoded`/`multipart`) hanya dipakai untuk menurunkan
 Content-Type bila header itu tidak dikirim eksplisit; header manual selalu menang, dan `raw`
 tidak menambah apa pun. Untuk form, kirim `"body_fields":{"user":"{{user}}","pass":"x"}` mentah:
 server me-resolve `{{var}}` per field lalu meng-encode, sehingga nilai dari environment benar

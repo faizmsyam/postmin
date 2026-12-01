@@ -13,7 +13,8 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 
 - Method GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.
 - Tab Params, Headers, Auth, Body, Scripts.
-- Body: none, JSON, raw, GraphQL, `x-www-form-urlencoded`.
+- Body: none, JSON, raw, GraphQL, `x-www-form-urlencoded`, dan `multipart/form-data`
+  (field teks + unggah file, `{{var}}` di-resolve per field).
 - Auth: No Auth, Bearer, Basic, API Key (header atau query).
 - Timeout, follow redirect, dan opsi verifikasi TLS.
 - Multi-tab request, shortcut `Cmd/Ctrl+Enter` untuk kirim, `Cmd/Ctrl+S` untuk simpan.
@@ -28,8 +29,19 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 **Organisasi**
 
 - Sidebar tree: workspace → collection → folder → request, dengan pencarian (`Cmd/Ctrl+K`).
+  Klik dua kali pada folder atau request untuk mengganti namanya.
 - Workspace personal atau tim (role owner/editor/viewer), dan tombol `＋` di sidebar untuk
   membuat koleksi kosong baru tanpa meninggalkan halaman.
+- Header + auth bisa diset di koleksi dan di setiap folder, lalu diwarisi otomatis turun ke
+  request di bawahnya. Tiap level bisa dimatikan, header warisan bisa di-uncheck satu per
+  satu di request, dan auth request/folder punya opsi `Inherit`.
+- Gabung koleksi: tombol `⇄` menambahkan folder dan request koleksi lain ke koleksi aktif,
+  header digabung tanpa menimpa yang sudah ada, dan koleksi sumber tetap utuh.
+- Ganti nama koleksi: klik judulnya di atas tree. Folder baru selalu muncul di paling atas
+  daftarnya, jadi tidak perlu scroll untuk menemukannya.
+- Pilih banyak request: `Shift+klik` menandai rentang, `Ctrl/Cmd+klik` menambah atau
+  mencabut satu baris. Panel di bawah tree lalu menawarkan pindah ke folder atau hapus
+  sekaligus.
 - Environment dengan sintaks `{{var}}`, autocomplete, penanda variabel tak terdefinisi,
   dan variabel dinamis `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`.
 - History request dan riwayat versi koleksi (lihat dan pulihkan).
