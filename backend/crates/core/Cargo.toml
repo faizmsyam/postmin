@@ -1,0 +1,15 @@
+[package]
+name = "postmin-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml_ng = "0.10"
+aes-gcm = "0.10"
+rquickjs = "0.9"
+
+[dev-dependencies]
+serde_json = { workspace = true }

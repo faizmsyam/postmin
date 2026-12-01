@@ -1,0 +1,16 @@
+[package]
+name = "postmin-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "postmin"
+path = "src/main.rs"
+
+[dependencies]
+postmin-core = { path = "../crates/core" }
+postmin-proxy = { path = "../crates/proxy" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

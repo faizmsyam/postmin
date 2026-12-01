@@ -1,0 +1,41 @@
+services:
+  postmin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: postmin:dev
+    ports:
+      # 8085 di host -> 8090 di container. Sengaja TIDAK 8080: banyak API dev berjalan di
+      # 8080, dan kalau postmin juga memakai 8080 di dalam container, request ke
+      # `localhost:8080` akan memanggil postmin sendiri dan mengembalikan index.html.
+      - "8085:8090"
+    environment:
+      POSTMIN_ADDR: 0.0.0.0:8090
+      POSTMIN_STATIC_DIR: /srv/web
+      # SQLite di volume, plus key enkripsi secret di volume yang sama.
+      POSTMIN_DB: sqlite:///data/postmin.db
+      POSTMIN_SECRET_KEY_FILE: /data/postmin.key
+      RUST_LOG: info,postmin_api=debug
+      # Loopback ikut terbuka (relevan hanya bila ALLOW_PRIVATE=false).
+      POSTMIN_ALLOW_LOOPBACK: "true"
+      # Nama host yang boleh resolve ke IP privat (hanya relevan bila ALLOW_PRIVATE=false).
+      POSTMIN_ALLOW_HOSTS: "host.docker.internal,host.containers.internal"
+      # Semua target dibuka: LAN, loopback, apa pun (mode fleksibel untuk jaringan kantor).
+      # Guard SSRF praktis mati, jadi jangan ekspos port 8085 ke internet.
+      POSTMIN_ALLOW_PRIVATE: "true"
+      POSTMIN_MAX_RESPONSE_BYTES: "52428800"
+      POSTMIN_TIMEOUT_MS: "30000"
+      # Port di dalam container sengaja 8090 (lihat `ports`), jadi request ke
+      # localhost:8080 dari UI jatuh ke "connection refused" yang jelas, bukan ke
+      # halaman postmin sendiri.
+    restart: unless-stopped
+    volumes:
+      - postmin-data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  postmin-data:

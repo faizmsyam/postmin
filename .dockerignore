@@ -1,0 +1,21 @@
+# Build context stays small: the image builds frontend + backend from source.
+target/
+node_modules/
+.svelte-kit/
+build/
+.git/
+.github/
+docs/
+.DS_Store
+*.log
+
+# Never bake local secrets or dev databases into an image layer.
+.env
+.env.*
+*.key
+*.pem
+postmin.key
+*.db
+*.db-shm
+*.db-wal
+*.sqlite

@@ -1,0 +1,398 @@
+<script lang="ts">
+	import type { Folder, ReqDef } from '../types';
+
+	interface Props {
+		collection: import('../types').Collection;
+		activeId: string | null;
+		onopen: (r: ReqDef) => void;
+		/** Delete a request in place; the caller persists and removes the tab. */
+		ondelete?: (r: ReqDef, path: string[]) => void;
+		/** Delete a whole folder (header + every request inside it). */
+		ondeletefolder?: (name: string, path: string[], count: number) => void;
+		/** Buat folder kosong di dalam `path` (path kosong = akar). */
+		onaddfolder?: (path: string[]) => void;
+		/** Ganti nama folder; `path` adalah path induknya. */
+		onrenamefolder?: (folder: Folder, path: string[], name: string) => void;
+		/** Pindahkan request dari `from` ke `to` (path kosong = akar koleksi). */
+		onmove?: (r: ReqDef, from: string[], to: string[]) => void;
+	}
+	let {
+		collection,
+		activeId,
+		onopen,
+		ondelete,
+		ondeletefolder,
+		onaddfolder,
+		onrenamefolder,
+		onmove
+	}: Props = $props();
+
+	const open = $state<Record<string, boolean>>({});
+	let searchEl = $state<HTMLInputElement | null>(null);
+
+	// Ctrl/Cmd+K focuses the search box. The shortcut lives here (not in the page) so the
+	// tree owns its own affordance and does not fight other key handlers.
+	$effect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+				e.preventDefault();
+				searchEl?.focus();
+				searchEl?.select();
+			}
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	});
+	// Search matches name, method and URL, case-insensitively. Folders count too, so typing
+	// a folder name narrows to that branch instead of hiding it.
+	let query = $state('');
+
+	interface Hit {
+		req: ReqDef;
+		path: string[];
+	}
+
+	const hits = $derived.by((): Hit[] => {
+		const q = query.trim().toLowerCase();
+		if (!q) return [];
+		const out: Hit[] = [];
+		const walk = (list: ReqDef[], path: string[]) => {
+			for (const r of list) {
+				const hay = `${r.method} ${r.name} ${r.url}`.toLowerCase();
+				if (hay.includes(q)) out.push({ req: r, path });
+			}
+		};
+		const walkFolders = (folders: Folder[], path: string[]) => {
+			for (const f of folders) {
+				// Requests live inside `f`, so their path includes `f` itself.
+				const here = [...path, f.name];
+				const inFolder = f.name.toLowerCase().includes(q);
+				walk(f.requests, here);
+				walkFolders(f.folders, here);
+				if (inFolder) {
+					const collect = (folder: Folder, at: string[]) => {
+						for (const r of folder.requests) {
+							if (!out.some((h) => h.req.id === r.id)) out.push({ req: r, path: at });
+						}
+						folder.folders.forEach((sub) => collect(sub, [...at, sub.name]));
+					};
+					collect(f, here);
+				}
+			}
+		};
+		walk(collection.requests, []);
+		walkFolders(collection.folders, []);
+		return out;
+	});
+
+	/**
+	 * Badge per method. GET green, POST orange, PUT blue, PATCH violet, DELETE red:
+	 * one glance tells you the verb, independent of the row text.
+	 */
+	const METHOD_STYLE: Record<string, string> = {
+		GET: 'text-success bg-success-soft border-success/25',
+		POST: 'text-warn bg-warn-soft border-warn/25',
+		PUT: 'text-accent bg-accent-soft border-accent/25',
+		PATCH: 'text-violet bg-violet/10 border-violet/25',
+		DELETE: 'text-danger bg-danger-soft border-danger/25',
+		HEAD: 'text-dim bg-white/5 border-edge',
+		OPTIONS: 'text-dim bg-white/5 border-edge'
+	};
+
+	/** Requests in this folder plus everything nested under it, for the header count. */
+	function countAll(f: Folder): number {
+		return f.requests.length + f.folders.reduce((n, sub) => n + countAll(sub), 0);
+	}
+
+	/** Semua folder, untuk menu "Pindahkan ke…". */
+	const allFolders = $derived.by(() => {
+		const out: { path: string[]; label: string }[] = [];
+		const walk = (folders: Folder[], path: string[]) => {
+			for (const f of folders) {
+				out.push({ path: [...path, f.name], label: [...path, f.name].join(' / ') });
+				walk(f.folders, [...path, f.name]);
+			}
+		};
+		walk(collection.folders, []);
+		return out;
+	});
+
+	/**
+	 * Menu pindah satu per satu. `fixed` + koordinat tombol: nav ini `overflow-y-auto`,
+	 * jadi panel absolute akan terpotong di baris paling bawah.
+	 */
+	let moving = $state<{ req: ReqDef; path: string[]; x: number; y: number } | null>(null);
+
+	function startMove(e: MouseEvent, req: ReqDef, path: string[]) {
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		moving = { req, path, x: Math.min(r.left, window.innerWidth - 220), y: r.bottom + 4 };
+	}
+
+	function go(to: string[]) {
+		if (moving && onmove) onmove(moving.req, moving.path, to);
+		moving = null;
+	}
+
+	/** Rename inline: folder yang sedang diedit menyimpan input di barisnya sendiri. */
+	let renaming = $state<Folder | null>(null);
+	let renameDraft = $state('');
+	let renameEl = $state<HTMLInputElement | null>(null);
+
+	// Fokus + seleksi setelah input terpasang. `autofocus` dilarang aturan a11y.
+	$effect(() => {
+		if (renaming) renameEl?.select();
+	});
+
+	function beginRename(f: Folder) {
+		renaming = f;
+		renameDraft = f.name;
+	}
+
+	function commitRename(f: Folder, path: string[]) {
+		if (renaming !== f) return;
+		renaming = null;
+		onrenamefolder?.(f, path, renameDraft);
+	}
+</script>
+
+{#snippet req(r: ReqDef, depth: number, path: string[])}
+	<div class="group flex items-center">
+		<button
+			class="row {activeId === r.id ? 'row-on' : ''}"
+			style="padding-left: {depth * 12 + 10}px"
+			onclick={() => onopen(r)}
+			aria-current={activeId === r.id ? 'true' : undefined}
+		>
+			<span class="badge-method {METHOD_STYLE[r.method] ?? METHOD_STYLE.GET}">{r.method}</span>
+			<span class="truncate">{r.name}</span>
+		</button>
+		{#if onmove}
+			<button
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+				title="Pindahkan {r.name} ke folder lain"
+				aria-label="Pindahkan request {r.name}"
+				onclick={(e) => startMove(e, r, path)}>⇢</button
+			>
+		{/if}
+		{#if ondelete}
+			<button
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+				title="Hapus {r.name}"
+				aria-label="Hapus request {r.name}"
+				onclick={() => ondelete(r, path)}
+				>×</button
+			>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet folder(f: Folder, depth: number, path: string[])}
+	<div class="group flex items-center">
+		{#if renaming === f}
+			<input
+				class="mx-1 min-w-0 flex-1 rounded border border-edge bg-bg px-1 py-0.5 text-[11px]"
+				bind:value={renameDraft}
+				bind:this={renameEl}
+				aria-label="Nama folder"
+				onblur={() => commitRename(f, path)}
+				onkeydown={(e) => {
+					if (e.key === 'Enter') commitRename(f, path);
+					if (e.key === 'Escape') renaming = null;
+				}}
+			/>
+		{:else}
+			<button
+				class="row row-folder"
+				style="padding-left: {depth * 12 + 10}px"
+				onclick={() => (open[f.id] = !open[f.id])}
+				ondblclick={() => onrenamefolder && beginRename(f)}
+				aria-expanded={open[f.id] ?? true}
+			>
+				<span class="chev" aria-hidden="true">{open[f.id] === false ? '▸' : '▾'}</span>
+				<span class="truncate">{f.name}</span>
+				<span class="ml-auto flex-none text-[10px] tabular-nums text-faint">{countAll(f)}</span>
+			</button>
+			{#if onaddfolder}
+				<button
+					class="flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-accent focus:opacity-100"
+					title="Folder baru di dalam {f.name}"
+					aria-label="Folder baru di dalam {f.name}"
+					onclick={() => onaddfolder([...path, f.name])}>+</button
+				>
+			{/if}
+			{#if ondeletefolder}
+				<button
+					class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+					title="Hapus folder {f.name} beserta isinya"
+					aria-label="Hapus folder {f.name}"
+					onclick={() => ondeletefolder(f.name, path, countAll(f))}
+					>×</button
+				>
+			{/if}
+		{/if}
+	</div>
+	{#if open[f.id] !== false}
+		{#each f.folders as sub (sub.id)}
+			{@render folder(sub, depth + 1, [...path, f.name])}
+		{/each}
+		{#each f.requests as r (r.id)}
+			{@render req(r, depth + 1, [...path, f.name])}
+		{/each}
+	{/if}
+{/snippet}
+
+{#snippet hit(h: Hit)}
+	<button
+		class="row {activeId === h.req.id ? 'row-on' : ''}"
+		onclick={() => onopen(h.req)}
+	>
+		<span class="badge-method {METHOD_STYLE[h.req.method] ?? METHOD_STYLE.GET}">{h.req.method}</span>
+		<span class="min-w-0 flex-1">
+			<span class="block truncate">{h.req.name}</span>
+			<span class="block truncate text-[10px] text-dim">
+				{h.path.length ? h.path.join(' / ') + ' / ' : ''}{h.req.url}
+			</span>
+		</span>
+	</button>
+{/snippet}
+
+<nav class="h-full overflow-y-auto pb-2" aria-label="Koleksi">
+	<div class="sticky top-0 z-10 flex gap-1.5 bg-sidebar px-2.5 pb-2 pt-2.5">
+		<div class="relative min-w-0 flex-1">
+			<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-faint"
+				aria-hidden="true">⌕</span
+			>
+			<input
+				bind:this={searchEl}
+				class="field w-full py-1 pl-6 pr-2"
+				bind:value={query}
+				placeholder="Cari endpoint…  (⌘K)"
+				spellcheck="false"
+				aria-label="Cari di koleksi"
+				onkeydown={(e) => {
+					// Enter opens the first hit: faster than aiming at a row.
+					if (e.key === 'Enter' && hits.length) onopen(hits[0].req);
+					if (e.key === 'Escape') query = '';
+				}}
+			/>
+		</div>
+		{#if onaddfolder}
+			<button
+				class="btn flex-none px-2"
+				title="Buat folder baru di akar koleksi"
+				aria-label="+ Folder"
+				onclick={() => onaddfolder?.([])}
+			>
+				<span class="text-[13px] leading-none" aria-hidden="true">＋</span>
+				Folder
+			</button>
+		{/if}
+	</div>
+
+	{#if query.trim()}
+		{#if hits.length === 0}
+			<div class="empty">
+				<span>
+					Tidak ada yang cocok dengan<br /><span class="font-mono text-ink">"{query.trim()}"</span>
+				</span>
+			</div>
+		{:else}
+			<p class="px-3 pb-1.5 text-[10.5px] text-faint">{hits.length} hasil</p>
+			{#each hits as h (h.req.id)}
+				{@render hit(h)}
+			{/each}
+		{/if}
+	{:else}
+		{#each collection.requests as r (r.id)}
+			{@render req(r, 0, [])}
+		{/each}
+		{#each collection.folders as f (f.id)}
+			{@render folder(f, 0, [])}
+		{/each}
+		{#if collection.requests.length === 0 && collection.folders.length === 0}
+			<div class="empty gap-3">
+				<span>
+					Koleksi ini kosong.<br />Buat folder lalu tambahkan request di dalamnya.
+				</span>
+				{#if onaddfolder}
+					<button class="btn" onclick={() => onaddfolder?.([])}>+ Folder pertama</button>
+				{/if}
+			</div>
+		{/if}
+	{/if}
+</nav>
+
+{#if moving}
+	<!-- Backdrop transparan: klik di mana pun menutup menu. -->
+	<button
+		class="fixed inset-0 z-20 cursor-default"
+		aria-label="Tutup menu pindah"
+		onclick={() => (moving = null)}></button
+	>
+	<div
+		class="fixed z-30 max-h-72 w-52 overflow-y-auto rounded border border-edge bg-panel py-1 shadow-2xl"
+		style="left: {moving.x}px; top: {moving.y}px"
+		role="menu"
+		aria-label="Pindahkan {moving.req.name}"
+	>
+		{#each allFolders as f (f.label)}
+			<button
+				class="block w-full truncate px-2 py-1 text-left text-[11px] hover:bg-white/10 disabled:opacity-40"
+				role="menuitem"
+				disabled={f.path.join('/') === moving.path.join('/')}
+				onclick={() => go(f.path)}>{f.label}</button
+			>
+		{:else}
+			<p class="px-2 py-1 text-[11px] text-dim">Belum ada folder.</p>
+		{/each}
+		{#if moving.path.length}
+			<button
+				class="mt-1 block w-full border-t border-edge px-2 py-1 text-left text-[11px] hover:bg-white/10"
+				role="menuitem"
+				onclick={() => go([])}>↑ Akar koleksi</button
+			>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		width: 100%;
+		padding: 5px 10px;
+		margin: 0 4px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: inherit;
+		font: inherit;
+		font-size: 12px;
+		text-align: left;
+		cursor: pointer;
+		transition:
+			background-color 120ms ease,
+			color 120ms ease;
+	}
+	.row:hover {
+		background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+	}
+	/* Active endpoint: readable at a glance without turning the tree into a stripe of color. */
+	.row-on,
+	.row-on:hover {
+		background: var(--color-accent-soft);
+		box-shadow: inset 2px 0 0 var(--color-accent);
+		color: #ffffff;
+	}
+	.row-folder {
+		font-weight: 600;
+		color: var(--color-ink);
+	}
+	.chev {
+		width: 10px;
+		flex: none;
+		font-size: 9px;
+		color: var(--color-faint);
+	}
+</style>

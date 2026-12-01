@@ -1,0 +1,44 @@
+# ---------- dependencies & build output ----------
+node_modules/
+target/
+.svelte-kit/
+build/
+dist/
+*.tsbuildinfo
+.vite/
+
+# ---------- secrets: never commit ----------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/
+postmin.key
+# SQLite databases (dev data, sessions, encrypted secret values)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+# Runner/CI artifacts that may contain real response bodies
+junit.xml
+report.json
+*.junit.xml
+
+# ---------- OS / editor ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# ---------- logs & local scratch ----------
+*.log
+npm-debug.log*
+coverage/
+.hermes/

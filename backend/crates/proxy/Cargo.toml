@@ -1,0 +1,20 @@
+[package]
+name = "postmin-proxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+postmin-core = { path = "../core" }
+tokio = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+thiserror = "2"
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls",
+    "http2",
+    "gzip",
+    "brotli",
+    "stream",
+    "charset",
+] }
