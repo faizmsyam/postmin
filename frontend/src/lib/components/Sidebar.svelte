@@ -2,6 +2,7 @@
 	import {
 		app,
 		addFolder,
+		createCollection,
 		deleteCollection,
 		deleteFolderLocal,
 		deleteRequestLocal,
@@ -17,6 +18,7 @@
 	import Tree from '#lib/components/Tree.svelte';
 	import EnvEditor from '#lib/components/EnvEditor.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import PromptDialog from '#lib/components/PromptDialog.svelte';
 
 	let {
 		onopen,
@@ -51,6 +53,14 @@
 		run: () => Promise<void> | void;
 	};
 	let pending = $state<Pending | null>(null);
+
+	/** Non-destructive prompt: creating a collection never needs an "are you sure". */
+	let creating = $state(false);
+
+	async function submitCreate(name: string) {
+		creating = false;
+		await createCollection(name);
+	}
 
 	async function refreshHistory() {
 		if (!app.wsId) return;
@@ -278,6 +288,12 @@
 							{#each app.collections as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
 						</select>
 					{/if}
+					<button
+						class="icon-btn"
+						title="Buat koleksi baru"
+						aria-label="Koleksi baru"
+						onclick={() => (creating = true)}>＋</button
+					>
 				</span>
 			</div>
 			<Tree
@@ -326,6 +342,17 @@
 		{/if}
 	</div>
 </aside>
+
+{#if creating}
+	<PromptDialog
+		title="Koleksi baru"
+		label="Nama koleksi"
+		placeholder="mis. API Pembayaran"
+		submitLabel="Buat koleksi"
+		onsubmit={submitCreate}
+		oncancel={() => (creating = false)}
+	/>
+{/if}
 
 {#if pending}
 	<ConfirmDialog

@@ -1,124 +1,206 @@
-Kamu adalah senior full-stack engineer. Bantu saya membangun aplikasi API client
-berbasis WEB seperti Postman/Bruno bernama "WebAPI Client" (nama sementara) dengan prioritas:
-1. Performa tinggi (halaman load < 1 detik, bundle awal < 300 KB gzip,
-   UI tetap lancar dengan response 50 MB+)
-2. Mudah di-share: collection bisa dibagikan lewat link, workspace tim, dan export file
-3. Mudah di-deploy sendiri (self-host) dengan satu Docker image
+# postmin
 
-## Tech Stack
-Backend:
-- Rust + Axum + tokio
-- reqwest (rustls, HTTP/1.1 & HTTP/2, gzip/brotli) sebagai proxy pengirim request
-- SQLx + PostgreSQL (SQLite untuk mode single-user/dev)
-- WebSocket (axum) untuk realtime kolaborasi dan streaming response
-- Auth: email+password (argon2) dan OAuth login (GitHub/Google), session cookie HttpOnly
-Frontend:
-- SvelteKit (atau SolidJS) + TypeScript + Tailwind
-- CodeMirror 6 untuk editor body/script dan viewer response
-- Virtual list/lazy rendering untuk JSON besar; parsing berat di Web Worker
-- PWA + IndexedDB untuk cache offline (collection tetap bisa dibuka & diedit offline)
-Monorepo:
-  /backend   (Rust workspace: api, core, proxy)
-  /frontend  (SvelteKit)
-  /cli       (Rust, jalankan collection di CI/CD, output JUnit XML & JSON)
-  docker-compose.yml, Dockerfile (multi-stage, image akhir < 50 MB)
-Logika inti (variable resolver, runner, importer/exporter, assertion) berada di crate
-`core` agar dipakai bersama oleh backend dan CLI.
+REST API client yang bisa di-host sendiri: kirim request HTTP, simpan koleksi,
+jalankan test otomatis, dan bagikan koleksi ke tim. Alternatif ringan untuk
+Postman/Bruno, dibungkus satu Docker image (~30 MB).
 
-## Arsitektur Pengiriman Request (PENTING)
-Browser tidak bisa memanggil API sembarang karena CORS, jadi:
-- Mode 1 (default): Frontend -> Backend proxy -> API target. Backend mengirim request,
-  mengukur waktu (DNS/connect/TLS/TTFB/total), lalu meng-stream response ke frontend.
-- Mode 2 (untuk localhost/jaringan privat): Browser Extension atau "Local Agent" kecil
-  (binary Rust) yang dijalankan di komputer pengguna dan dipanggil frontend lewat
-  localhost. Backend publik TIDAK boleh mengakses jaringan privat pengguna.
-- Keamanan proxy (wajib): proteksi SSRF (blok IP privat/loopback/metadata cloud
-  169.254.169.254 pada mode server, termasuk setelah redirect dan DNS rebinding),
-  rate limit per user, batas ukuran request/response, timeout, dan log audit.
+Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
+`docs/PHASE1.md` sampai `docs/PHASE5.md` selesai dan punya test End-to-End.
 
-## Model Data & Sharing
-Struktur: Workspace > Collection > Folder > Request, Environment, History.
-- Workspace: personal atau tim, dengan role Owner / Editor / Viewer
-- Share:
-  a. Undang anggota via email
-  b. Link publik read-only (opsional password & kedaluwarsa), tombol "Fork/Import ke workspace saya"
-  c. Export/Import satu collection sebagai folder YAML (satu file per request, urutan key
-     deterministik agar diff Git bersih) atau .zip; format Postman v2.1, Insomnia, OpenAPI 3,
-     cURL, HAR
-  d. Sinkronisasi dua arah dengan repo Git (GitHub/GitLab) lewat API: pull/push collection
-     sebagai file YAML
-- Secret (token, password, API key) disimpan terenkripsi (AES-GCM, key dari env server),
-  TIDAK ikut ke export, link publik, atau Git. Variabel bertipe "secret" di-mask di UI
-  dan diganti placeholder saat dibagikan.
-- Version history per request dan collection (lihat perubahan, restore).
-- Field `schema_version` di semua format untuk migrasi.
+## Fitur
 
-Contoh file request (YAML):
-name: Create User
-method: POST
-url: "{{base_url}}/users"
-headers: { Content-Type: application/json }
-auth: { type: bearer, token: "{{token}}" }
-body: { type: json, content: '{ "name": "Budi" }' }
-pre_request_script: ""
-tests: |
-  expect(res.status).toBe(201)
+**Request**
 
-## Fitur Wajib
-Request:
-- Method GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
-- Tab: Params, Headers, Auth, Body, Scripts, Tests, Settings
-- Body: JSON, form-data (upload file), x-www-form-urlencoded, raw, binary, GraphQL
-- Auth: Bearer, Basic, API Key, OAuth2 (auth code + client credentials), Digest, AWS Sig v4
-- Timeout, follow redirect, SSL verify, proxy, cancel request berjalan
-Response:
-- Status, waktu terperinci, ukuran, header, cookie
-- Pretty/Raw/Preview (HTML, gambar, PDF), JSON tree collapse + search, copy/save, copy sebagai cURL
-- Streaming untuk response besar, tanpa membekukan tab browser
-Organisasi:
-- Sidebar tree dengan drag & drop, tab multi-request, history, pencarian global (Ctrl+K)
-- Environment (global/collection/folder), sintaks {{var}} dengan autocomplete dan
-  highlight variabel yang belum terdefinisi, variabel dinamis {{$uuid}} {{$timestamp}}
-Scripting & Testing:
-- Pre-request & post-response script berjalan di SANDBOX (Web Worker + QuickJS WASM,
-  tanpa akses DOM/jaringan langsung), API: get/set variabel, baca response, assert,
-  request chaining
-- Collection Runner (data-driven CSV/JSON), laporan pass/fail, jadwal run (monitor) opsional
-Kolaborasi:
-- Presence (siapa yang sedang membuka request), edit realtime dengan CRDT (Yjs) atau
-  last-write-wins + deteksi konflik, komentar pada request
-- Generate dokumentasi API (halaman publik) dan code snippet (cURL, Python, JS fetch,
-  Go, Rust, PHP, Java)
-Fase akhir: WebSocket client, Server-Sent Events, gRPC-Web.
+- Method GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS.
+- Tab Params, Headers, Auth, Body, Scripts.
+- Body: none, JSON, raw, GraphQL, `x-www-form-urlencoded`.
+- Auth: No Auth, Bearer, Basic, API Key (header atau query).
+- Timeout, follow redirect, dan opsi verifikasi TLS.
+- Multi-tab request, shortcut `Cmd/Ctrl+Enter` untuk kirim, `Cmd/Ctrl+S` untuk simpan.
 
-## Aturan Kualitas
-- Keamanan: CSRF protection, CSP ketat, validasi input, tidak ada secret di log,
-  rate limiting, dependency audit (cargo audit, npm audit)
-- Performa: pagination/virtualisasi, indeks DB, response besar di-stream (tidak di-buffer
-  penuh), kompresi, code splitting per route
-- API backend: REST + OpenAPI spec otomatis (utoipa), error terstruktur (thiserror)
-- Test: unit (core), integration (API + DB), E2E (Playwright) untuk alur utama
-- Aksesibilitas dasar dan responsif; tema dark/light
-- CI GitHub Actions: lint, test, build, publish Docker image
+**Response**
 
-## Cara Kerja
-Kerjakan bertahap, JANGAN lompat fase. Tiap fase harus bisa dijalankan
-(docker compose up) dan saya konfirmasi dulu sebelum lanjut.
+- Status, total waktu, TTFB, waktu DNS, ukuran body.
+- Tab JSON (pretty), Tree (collapse/expand + filter), Raw, dan Headers.
+- Copy dan save body.
+- Response besar di-stream dan dipotong di batas byte yang dikonfigurasi.
 
-Fase 1: Setup monorepo + Docker, crate core (model data, variable resolver, serializer YAML),
-        backend endpoint /proxy/send dengan proteksi SSRF, test.
-Fase 2: Frontend dasar: sidebar tree, tab request, kirim request lewat proxy, tampilkan response.
-Fase 3: Auth user, workspace, simpan collection ke database, environment, auth types,
-        body types, history, JSON viewer efisien.
-Fase 4: Sharing: undang anggota & role, link publik, export/import (YAML, zip, Postman,
-        OpenAPI, cURL), secret terenkripsi.
-Fase 5: Scripting sandbox, tests, collection runner, CLI, version history.  [selesai: docs/PHASE5.md]
-Fase 6: Realtime kolaborasi, sync Git, dokumentasi publik, Local Agent/extension,
-        PWA offline, polishing dan dokumentasi deploy.
+**Organisasi**
 
-Mulai dari Fase 1. Sebelum menulis kode, tampilkan:
-(a) struktur folder proyek,
-(b) skema database awal,
-(c) definisi struct/type utama (Collection, Request, Environment),
-(d) desain endpoint /proxy/send beserta mitigasi SSRF.
-Tanyakan maksimal 3 hal jika ada keputusan desain yang ambigu.
+- Sidebar tree: workspace → collection → folder → request, dengan pencarian (`Cmd/Ctrl+K`).
+- Workspace personal atau tim (role owner/editor/viewer), dan tombol `＋` di sidebar untuk
+  membuat koleksi kosong baru tanpa meninggalkan halaman.
+- Environment dengan sintaks `{{var}}`, autocomplete, penanda variabel tak terdefinisi,
+  dan variabel dinamis `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`.
+- History request dan riwayat versi koleksi (lihat dan pulihkan).
+
+**Scripting & testing**
+
+- Pre-request dan post-response script berjalan di sandbox QuickJS
+  (tanpa DOM, tanpa jaringan, batas 5 detik dan memori terbatas).
+- API ala Postman: `pm.test`, `pm.expect`, `pm.environment.get/set/unset`,
+  `pm.response.status/headers/body/json()`, `console.log`.
+- Collection runner berbasis data CSV/JSON dengan laporan pass/fail dan export JUnit XML.
+- CLI `postmin run` untuk CI/CD.
+
+**Sharing**
+
+- Undang anggota workspace, link publik read-only dengan password opsional dan masa
+  berlaku wajib (1 jam sampai 1 tahun).
+- Export: Postman v2.1, OpenAPI 3, cURL, YAML (satu file atau folder per request),
+  JSON native.
+- Import: Postman v2.1, Insomnia, OpenAPI 3, HAR, cURL, JSON dengan deteksi otomatis.
+- Secret disimpan terenkripsi AES-GCM dan tidak ikut ke export atau link publik.
+
+## Teknologi
+
+| Bagian | Teknologi |
+| --- | --- |
+| Backend | Rust, axum 0.8, tokio, reqwest (rustls), tower-http |
+| Database | SQLite lewat SQLx (`sqlx` + `migrations/`) |
+| Sandbox skrip | QuickJS via `rquickjs` |
+| Kriptografi | `aes-gcm` (secret at rest), `argon2` (password hash) |
+| Frontend | SvelteKit 3 + Svelte 5 (runes), TypeScript, Tailwind CSS 4, Vite 8 |
+| Font | Inter + JetBrains Mono, di-host sendiri di `frontend/static/fonts/` |
+| Proxy keamanan | Guard SSRF berlapis: klasifikasi IP, resolver ter-guard, cek per redirect hop |
+| Container | Multi-stage Docker, runtime Alpine, image ~30 MB |
+| CI | GitHub Actions: fmt, clippy, test, build, publish image |
+
+Struktur repo:
+
+```
+backend/            Rust workspace
+  crates/core/      model data, resolver variabel, sandbox skrip, CSV, YAML, share
+  crates/proxy/     client reqwest + guard SSRF + runner collection
+  crates/api/       HTTP API axum + migrasi SQLite
+  cli/              binary `postmin` untuk menjalankan koleksi
+  tests/            test integrasi (node)
+frontend/           SvelteKit SPA
+  src/routes/       halaman utama + halaman link publik (/p/{token})
+  src/lib/          state, api client, komponen
+  e2e/              test Playwright
+docs/               catatan per fase + RUN.md
+docker-compose.yml  jalankan semuanya dengan satu perintah
+```
+
+## Instalasi
+
+### 1. Docker (cara tercepat)
+
+Butuh Docker + Docker Compose.
+
+```bash
+git clone <url-repo-ini> postmin
+cd postmin
+docker compose up --build
+```
+
+Buka **http://localhost:8085**, lalu daftar akun. Data tersimpan di volume
+`postmin-data` (SQLite + key enkripsi secret).
+
+Port host sengaja 8085, bukan 8080: banyak API dev memakai 8080. Di dalam
+container aplikasi listen di 8090.
+
+Berhenti: `docker compose down`. Hapus data juga: `docker compose down -v`.
+
+### 2. Mode dev (hot reload)
+
+Butuh Rust (stable), Node `^20.19 || ^22.12 || >=24`, dan `g++`/`make` karena
+QuickJS dikompilasi dari source.
+
+Terminal 1, API:
+
+```bash
+cd backend
+cargo run -p postmin-api          # http://127.0.0.1:8080
+```
+
+Terminal 2, UI:
+
+```bash
+cd frontend
+npm install
+npm run dev -- --port 5180        # http://localhost:5180
+```
+
+Vite meneruskan `/api` ke `http://127.0.0.1:8085`. Kalau API dev-mu di 8080,
+ubah target proxy di `frontend/vite.config.ts`.
+
+> Dev server bind ke `::1`: pakai `http://localhost:5180`, bukan `127.0.0.1`.
+
+### 3. CLI
+
+```bash
+cd backend
+cargo build -p postmin-cli
+
+./target/debug/postmin run collection.yaml --env env.yaml
+./target/debug/postmin run collection.yaml --data data.csv \
+    --junit junit.xml --json report.json
+```
+
+Opsi lain: `--var K=V` (boleh berulang), `--timeout MS`, `--allow-private`,
+`--no-scripts`, `--quiet`, dan `-` untuk membaca koleksi dari stdin.
+
+Exit code: `0` semua lulus, `1` ada yang gagal, `2` salah pakai.
+
+## Konfigurasi
+
+Semua lewat environment variable, tidak ada file config. `.env.example` adalah
+daftar nama variabel untuk disalin ke `docker-compose.yml`, shell, atau CI;
+aplikasi tidak membaca file `.env` sendiri.
+
+| Variabel | Default | Arti |
+| --- | --- | --- |
+| `POSTMIN_ADDR` | `0.0.0.0:8080` | alamat bind |
+| `POSTMIN_STATIC_DIR` | (kosong) | direktori SPA; kosong = API saja |
+| `POSTMIN_DB` | `sqlite://postmin.db` | URL database |
+| `POSTMIN_SECRET_KEY` | (kosong) | key enkripsi secret, base64 32 byte |
+| `POSTMIN_SECRET_KEY_FILE` | `<db>.key` | lokasi file key enkripsi secret |
+| `POSTMIN_ALLOW_PRIVATE` | `false` | izinkan target privat/LAN (dev & jaringan lokal) |
+| `POSTMIN_ALLOW_LOOPBACK` | `true` | izinkan localhost tanpa membuka LAN |
+| `POSTMIN_ALLOW_HOSTS` | `host.docker.internal,host.containers.internal` | nama host yang boleh resolve ke IP privat |
+| `POSTMIN_MAX_RESPONSE_BYTES` | `52428800` | batas byte body yang di-stream |
+| `POSTMIN_MAX_BODY_BYTES` | `10485760` | batas body request masuk |
+| `POSTMIN_TIMEOUT_MS` | `30000` | timeout default |
+| `POSTMIN_MAX_TIMEOUT_MS` | `120000` | timeout maksimum yang boleh diminta klien |
+| `RUST_LOG` | `info` | filter tracing |
+
+Urutan pemilihan key enkripsi: `POSTMIN_SECRET_KEY` → `POSTMIN_SECRET_KEY_FILE` →
+`<db>.key` (dibuat otomatis, mode 0600). **Kehilangan key berarti kehilangan semua
+secret**, bukan kehilangan aplikasi: backup key terpisah dari database.
+
+**Catatan keamanan.** Proxy ini mengirim request dari sisi server, jadi guard SSRF
+memblokir loopback, IP privat, link-local/metadata cloud, dan memeriksa ulang setiap
+redirect. `POSTMIN_ALLOW_PRIVATE=true` mematikan proteksi itu: hanya pakai untuk
+pemakaian lokal, jangan diekspos ke internet. Detail lengkap di `docs/RUN.md`.
+
+## Test
+
+```bash
+cd backend  && cargo test --workspace     # unit + integrasi Rust
+cd backend  && node tests/body_type.mjs   # Content-Type dari tipe body
+cd frontend && npm run check              # svelte-check
+cd frontend && npm run build              # build produksi
+cd frontend && bash e2e/all.sh            # semua suite Playwright
+```
+
+`e2e/all.sh` butuh API yang hidup. Untuk UI di container:
+
+```bash
+cd frontend
+BASE=http://127.0.0.1:8085 TARGET=http://host.docker.internal:8085 bash e2e/all.sh
+```
+
+`BASE` adalah alamat yang dibuka browser, `TARGET` alamat yang dipanggil dari dalam API.
+
+## Dokumentasi
+
+- `docs/RUN.md` untuk cara jalan, daftar env, endpoint, dan contoh payload.
+- `docs/PHASE1.md` sampai `docs/PHASE5.md` untuk catatan implementasi per fase:
+  skema database, desain guard SSRF, sandbox skrip, dan bukti test.
+- `GET /api/openapi.json` menyajikan spec OpenAPI 3 dari server yang berjalan.
+
+## Lisensi
+
+MIT, sesuai `backend/Cargo.toml`.

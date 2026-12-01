@@ -322,6 +322,32 @@ export async function saveCollection() {
 	}
 }
 
+/**
+ * Buat koleksi kosong baru di server lalu buka. Default kosong (bukan demo) supaya
+ * koleksi baru tidak menyimpan request contoh httpbin ke workspace tim.
+ */
+export async function createCollection(name: string): Promise<boolean> {
+	if (!app.wsId) return false;
+	const trimmed = name.trim();
+	if (!trimmed) return false;
+	try {
+		const fresh: Collection = {
+			schema_version: 1,
+			name: trimmed,
+			requests: [],
+			folders: []
+		};
+		const { id, version } = await dataApi.createCollection(app.wsId, trimmed, fresh);
+		app.collections = [...app.collections, { id, name: trimmed, version }];
+		await openCollection(id);
+		app.error = null;
+		return true;
+	} catch (e) {
+		app.error = e instanceof Error ? e.message : String(e);
+		return false;
+	}
+}
+
 /** Deletes the open collection from the server and clears it from the UI. */
 export async function deleteCollection() {
 	if (!app.activeCollectionId || !app.wsId) return;

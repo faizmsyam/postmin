@@ -52,6 +52,7 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/delete.mjs           # E2E hapus request + koleksi
     cd frontend && node e2e/search.mjs           # E2E pencarian di koleksi
     cd frontend && node e2e/collection_delete.mjs # E2E hapus koleksi (dialog, a11y, kontras)
+    cd frontend && node e2e/create_collection.mjs # E2E tombol Koleksi baru (dialog, simpan, nama duplikat)
     cd frontend && node e2e/folders_tree.mjs      # E2E tree JSON kiri, tutup semua tab, folder & pindah request
     cd frontend && node e2e/response_tabs.mjs     # E2E tab response: JSON default, Tree, Raw, Headers
     cd frontend && node e2e/var_autocomplete.mjs  # E2E autocomplete variabel {{...}}

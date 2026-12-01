@@ -72,7 +72,8 @@ await page.getByRole('button', { name: 'Send', exact: true }).click();
 await page.waitForSelector('text=2/2 lulus', { timeout: 20000 });
 assert(true, 'panel Tests menampilkan 2/2 lulus setelah Send');
 
-const body = await page.locator('body').innerText();
+// innerText memisahkan ikon dan label dengan newline; bandingkan setelah dirapatkan.
+const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
 assert(body.includes('✓ status 200'), 'test individual terlihat');
 
 // ---------- jalankan tests manual dari panel
