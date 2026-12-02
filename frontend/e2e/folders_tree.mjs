@@ -80,28 +80,20 @@ assert(
 	'response berada di bawah editor'
 );
 
-// ---------- 1b. tree JSON sebagai kolom kiri panel response
+// ---------- 1b. panel response satu jendela: tidak ada kolom kedua di samping
 const pane = page.getByRole('region', { name: 'Response', exact: true });
-const sideToggle = pane.getByRole('button', { name: '◧ Tree kiri' });
-assert(await sideToggle.isVisible(), 'tombol tree kiri ada di panel response');
-const paneBox = await pane.boundingBox();
-const sideTreeEl = pane.locator('div[aria-label="Tree response"]');
-let sBox = await sideTreeEl.boundingBox();
-assert(!!sBox, 'kolom tree kiri tampil');
 assert(
-	sBox.x + sBox.width <= paneBox.x + paneBox.width / 2,
-	`tree kiri berada di sebelah kiri panel (${Math.round(sBox.x + sBox.width)} <= ${Math.round(paneBox.x + paneBox.width / 2)})`
+	(await pane.getByRole('button', { name: '◧ Tree kiri' }).count()) === 0,
+	'tidak ada tombol kolom tree kedua'
 );
-assert((await sideTreeEl.innerText()).includes('status'), 'tree kiri menampilkan key response');
-
-// filter kolom kiri menyaring node; lalu sembunyikan dan tampilkan lagi
+// Tab Tree menampilkan tree di dalam satu area; isinya menggantikan body JSON.
+await pane.getByRole('button', { name: 'Tree', exact: true }).click();
+const treeArea = pane.locator('div[aria-label="Tree response"]');
+await treeArea.waitFor({ timeout: 5000 });
+assert((await treeArea.innerText()).includes('status'), 'tab Tree menampilkan key response');
 await pane.getByPlaceholder('cari key/nilai…').fill('postmin');
-assert((await sideTreeEl.innerText()).includes('postmin-api'), 'filter tree kiri menyaring nilai');
+assert((await treeArea.innerText()).includes('postmin-api'), 'filter menyaring nilai di tab Tree');
 await pane.getByPlaceholder('cari key/nilai…').fill('');
-await sideToggle.click();
-assert((await sideTreeEl.count()) === 0, 'tree kiri bisa disembunyikan');
-await sideToggle.click();
-assert((await sideTreeEl.count()) === 1, 'tree kiri bisa dimunculkan lagi');
 
 // ---------- 2. buka beberapa tab lalu tutup semua
 await page.getByRole('button', { name: /GET health/ }).click();

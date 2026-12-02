@@ -19,8 +19,8 @@ import type {
 	VersionEntry,
 	Workspace
 } from './types';
+import { uid } from './uid';
 
-const uid = () => crypto.randomUUID().slice(0, 8);
 
 export const noAuth = (): Auth => ({ type: 'none' });
 export const noBody = (): Body => ({ type: 'none' });
@@ -494,7 +494,7 @@ function fromCoreCollection(raw: unknown): Collection {
 			auth_enabled?: boolean;
 		};
 		return {
-			id: crypto.randomUUID().slice(0, 8),
+			id: uid(),
 			name: x.name ?? '',
 			headers: Object.entries(x.headers ?? {}),
 			auth: fromCoreAuth(x.auth ?? { type: 'inherit' }),
@@ -549,7 +549,7 @@ function fromCoreRequest(raw: unknown): ReqDef {
 	const auth = r.auth ?? {};
 	const body = r.body ?? {};
 	return {
-		id: crypto.randomUUID().slice(0, 8),
+		id: uid(),
 		name: r.name ?? 'Request',
 		method: r.method ?? 'GET',
 		url: r.url ?? '',

@@ -53,8 +53,8 @@ assert(JSON.parse(jsonText).status === 'ok', 'JSON terformat tetap valid dan ber
 // tree tetap bekerja
 await pane.getByRole('button', { name: 'Tree', exact: true }).click();
 assert(
-	(await pane.locator('div[aria-label="Tree response"]').count()) >= 1,
-	'di samping, kolom tree kiri tetap tampil'
+	(await pane.locator('div[aria-label="Tree response"]').count()) === 1,
+	'tab Tree menampilkan tree dalam satu jendela'
 );
 assert((await pane.locator('button.tab-on').first().innerText()) === 'Tree', 'pindah ke Tree');
 

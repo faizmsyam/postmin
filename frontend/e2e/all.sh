@@ -11,7 +11,7 @@ export TARGET=${TARGET:-$BASE}
 export ECHO_HOST=${ECHO_HOST:-127.0.0.1}
 cd "$(dirname "$0")/.." || exit 1
 fail=0
-for t in smoke response_tabs response_resize folders_tree phase3 collection_delete create_collection rename_request scope_inherit merge_collection rename_collection multipart body_bulk_edit delete resize_folder search search_parents var_autocomplete sidebar_padding folder_order multi_select import_json; do
+for t in smoke response_tabs response_resize response_single lan_invite folders_tree phase3 collection_delete create_collection rename_request scope_inherit merge_collection rename_collection multipart body_bulk_edit delete resize_folder search search_parents var_autocomplete sidebar_padding folder_order multi_select import_json; do
 	out=$(BASE="$BASE" node "e2e/$t.mjs" 2>&1)
 	if echo "$out" | grep -q 'SEMUA LULUS'; then
 		printf '%-20s LULUS (%s assert)\n' "$t" "$(echo "$out" | grep -c '^ok')"

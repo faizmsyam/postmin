@@ -7,9 +7,8 @@
 	type Tab = 'json' | 'tree' | 'raw' | 'headers';
 	// JSON terformat adalah tampilan yang paling sering dibaca; default ke situ.
 	let tab = $state<Tab>('json');
+	/** Filter hanya dipakai tab Tree; tidak ada kolom kedua, jadi satu input saja. */
 	let filter = $state('');
-	/** Tree JSON sebagai kolom kiri panel response; bisa disembunyikan dari tab bar. */
-	let sideTree = $state(true);
 
 	// Di atas ~8 MB, JSON.parse di main thread mulai terasa; tampilkan mentah.
 	const TREE_LIMIT = 8 * 1024 * 1024;
@@ -133,7 +132,7 @@
 					{t.label}
 				</button>
 			{/each}
-			{#if treeOk && (tab === 'tree' || sideTree)}
+			{#if treeOk && tab === 'tree'}
 				<input
 					class="field ml-1.5 w-44 py-0.5"
 					bind:value={filter}
@@ -141,25 +140,10 @@
 					aria-label="Cari di response"
 				/>
 			{/if}
-			{#if treeOk}
-				<button
-					class="tab ml-auto {sideTree ? 'tab-on' : ''}"
-					aria-pressed={sideTree}
-					title="Tampilkan tree JSON di sebelah kiri panel response"
-					onclick={() => (sideTree = !sideTree)}>◧ Tree kiri</button
-				>
-			{/if}
 		</div>
 
+		<!-- Satu jendela: isi panel mengikuti tab yang dipilih (JSON/Tree/Raw/Headers). -->
 		<div class="flex min-h-0 flex-1">
-			{#if sideTree && treeOk && tab !== 'headers'}
-				<div
-					class="w-64 flex-none overflow-auto border-r border-edge bg-panel/40"
-					aria-label="Tree response"
-				>
-					<JsonTree text={result.body} {filter} />
-				</div>
-			{/if}
 			<div class="flex min-h-0 flex-1 flex-col bg-bg">
 				{#if tab === 'headers'}
 					<div class="flex-1 overflow-auto p-3 font-mono text-[11.5px]">
@@ -184,7 +168,7 @@
 							? pretty.text
 							: result.body}</pre>
 				{:else if tab === 'tree' && treeOk}
-					<div class="min-h-0 flex-1 overflow-auto">
+					<div class="min-h-0 flex-1 overflow-auto" aria-label="Tree response">
 						<JsonTree text={result.body} {filter} />
 					</div>
 				{:else if tab === 'tree'}

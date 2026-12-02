@@ -1,5 +1,6 @@
 import { authApi, dataApi, demoCollection, demoEnvironment, scriptApi } from './api';
 import type { Collection, Environment, Folder, ReqDef, Result, ScriptRun, Workspace } from './types';
+import { uid } from './uid';
 
 interface AppState {
 	user: { id: number; email: string } | null;
@@ -89,7 +90,7 @@ export function persist(r: ReqDef) {
 
 export function addRequest() {
 	const r: ReqDef = {
-		id: crypto.randomUUID().slice(0, 8),
+		id: uid(),
 		name: 'Request baru',
 		method: 'GET',
 		url: 'https://httpbin.org/get',
@@ -206,7 +207,7 @@ export function addFolder(path: string[]): Folder | null {
 	const siblings = siblingsOf(path);
 	if (!siblings) return null;
 	const folder: Folder = {
-		id: crypto.randomUUID().slice(0, 8),
+		id: uid(),
 		name: uniqueName(siblings, 'Folder baru'),
 		// Folder baru tidak mengubah header/auth induk sampai diisi sendiri.
 		headers: [],
@@ -321,7 +322,7 @@ export async function mergeCollection(otherId: number): Promise<number> {
 	const { collection: other } = await dataApi.collection(otherId);
 
 	// Tab memegang salinan sendiri, jadi request yang masuk juga harus unik per id.
-	const incoming = other.requests.map((r) => ({ ...r, id: crypto.randomUUID().slice(0, 8) }));
+	const incoming = other.requests.map((r) => ({ ...r, id: uid() }));
 	let foldersAdded = 0;
 	for (const f of other.folders) {
 		const clash = app.collection.folders.some((x) => x.name === f.name);
@@ -351,11 +352,11 @@ export async function mergeCollection(otherId: number): Promise<number> {
 function cloneFolder(f: Folder, name = f.name): Folder {
 	return {
 		...f,
-		id: crypto.randomUUID().slice(0, 8),
+		id: uid(),
 		name,
 		headers: [...(f.headers ?? [])],
 		folders: (f.folders ?? []).map((sub) => cloneFolder(sub)),
-		requests: f.requests.map((r) => ({ ...r, id: crypto.randomUUID().slice(0, 8) }))
+		requests: f.requests.map((r) => ({ ...r, id: uid() }))
 	};
 }
 

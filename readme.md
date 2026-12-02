@@ -23,7 +23,8 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 **Response**
 
 - Status, total waktu, TTFB, waktu DNS, ukuran body.
-- Tab JSON (pretty), Tree (collapse/expand + filter), Raw, dan Headers.
+- Satu panel response: tab JSON (pretty), Tree (collapse/expand + filter), Raw, atau Headers,
+  isinya berganti sesuai tab, tanpa kolom kedua.
 - Copy dan save body.
 - Panel response bisa ditarik ke atas/bawah (klik dua kali reset, panah atas/bawah dari
   keyboard); tingginya diingat antar sesi.
@@ -141,7 +142,46 @@ Berhenti: `docker compose down`. Hapus data juga: `docker compose down -v`.
 Update ke versi terbaru: `git pull` lalu `docker compose up --build -d`. Volume
 `postmin-data` tidak disentuh, jadi akun, koleksi, dan secret tetap ada.
 
-### 2. Mode dev (hot reload)
+### 2. Kolaborasi kantor (akses lewat IP di jaringan lokal)
+
+Default-nya aplikasi hanya bind ke `localhost`. Untuk kerja bareng di kantor, buka ke
+jaringan dan bagikan alamat IP mesin yang menjalankan container.
+
+**Docker** (port sudah dipublikasikan ke `0.0.0.0`, jadi cukup cari IP-nya):
+
+```bash
+# macOS
+ipconfig getifaddr en0
+# Linux
+hostname -I | awk '{print $1}'
+```
+
+Rekan di jaringan yang sama membuka `http://<IP-mesin>:8085`, lalu daftar akun sendiri.
+
+**Dev mode / binary langsung**: `POSTMIN_ADDR` wajib `0.0.0.0`, bukan `127.0.0.1`:
+
+```bash
+POSTMIN_ADDR=0.0.0.0:8080 POSTMIN_ALLOW_PRIVATE=true cargo run -p postmin-api
+```
+
+**Mengundang rekan ke workspace**: buka **Bagikan → Undang**, isi email rekan, pilih role
+(`viewer` baca saja, `editor` bisa mengubah). Token undangan tampil sekali; kirim link
+`http://<IP-mesin>:8085/invite/<token>` lewat chat. Rekan membuka link, daftar/masuk dengan
+email yang sama, dan undangan diterima otomatis. Token kedaluwarsa setelah 7 hari.
+
+Catatan yang perlu diketahui sebelum membuka ke jaringan:
+
+- **Akses lewat IP bukan secure context**, jadi HTTP saja. Jangan pakai untuk jaringan yang
+  tidak kamu percaya; kalau perlu HTTPS, taruh reverse proxy (Caddy/nginx) di depannya.
+- `POSTMIN_ALLOW_PRIVATE=true` (default di `docker-compose.yml`) mematikan guard SSRF, jadi
+  proxy request bisa memanggil perangkat lain di LAN. Matikan bila mesin ini dipakai bersama
+  orang yang tidak kamu percaya.
+- Siapa pun yang bisa membuka halaman bisa mendaftar akun. Untuk membatasi, jangan ekspos
+  port ke internet dan pakai firewall agar hanya subnet kantor yang boleh masuk.
+- Data (SQLite + key enkripsi) ada di volume `postmin-data`; backup volume itu, bukan cuma
+  file `.db`.
+
+### 3. Mode dev (hot reload)
 
 Butuh Rust (stable), Node `^20.19 || ^22.12 || >=24`, dan `g++`/`make` karena
 QuickJS dikompilasi dari source.
@@ -166,7 +206,7 @@ ubah target proxy di `frontend/vite.config.ts`.
 
 > Dev server bind ke `::1`: pakai `http://localhost:5180`, bukan `127.0.0.1`.
 
-### 3. CLI
+### 4. CLI
 
 ```bash
 cd backend
