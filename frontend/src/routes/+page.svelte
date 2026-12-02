@@ -46,6 +46,18 @@
 	);
 	let dragging = $state(false);
 
+	// Tinggi area response (persen dari kolom editor). Disimpan seperti lebar sidebar: ini
+	// preferensi, bukan state; diklem supaya editor dan response tidak pernah hilang.
+	const MIN_RESPONSE = 15;
+	const MAX_RESPONSE = 85;
+	let responseHeight = $state(
+		Math.min(
+			MAX_RESPONSE,
+			Math.max(MIN_RESPONSE, Number(localStorage.getItem('postmin.response')) || 55)
+		)
+	);
+	let draggingResponse = $state(false);
+
 	// Mobile: the sidebar becomes an overlay drawer instead of a column.
 	let drawer = $state(false);
 
@@ -61,6 +73,25 @@
 		if (!dragging) return;
 		dragging = false;
 		localStorage.setItem('postmin.sidebar', String(sidebarWidth));
+	}
+
+	/** Splitter horizontal: persen dari tinggi kolom, bukan piksel, supaya ikut resize. */
+	let editorCol = $state<HTMLElement | null>(null);
+
+	function startResponseResize(e: PointerEvent) {
+		draggingResponse = true;
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+	function onResponseResize(e: PointerEvent) {
+		if (!draggingResponse || !editorCol) return;
+		const box = editorCol.getBoundingClientRect();
+		const pct = ((box.bottom - e.clientY) / box.height) * 100;
+		responseHeight = Math.min(MAX_RESPONSE, Math.max(MIN_RESPONSE, Math.round(pct)));
+	}
+	function endResponseResize() {
+		if (!draggingResponse) return;
+		draggingResponse = false;
+		localStorage.setItem('postmin.response', String(responseHeight));
 	}
 
 	const tab = $derived(activeRequest());
@@ -443,7 +474,11 @@
 
 				<!-- Editor (config) above, response below: the split that matches how the
 				     request is read (what I send -> what came back). -->
-				<div class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1.2fr)]">
+				<div
+					bind:this={editorCol}
+					class="grid min-h-0 flex-1"
+					style="grid-template-rows: minmax(0, {100 - responseHeight}fr) 6px minmax(0, {responseHeight}fr)"
+				>
 					<div class="flex min-h-0 flex-col border-b border-edge">
 						<div
 							class="flex flex-none items-center gap-1 overflow-x-auto border-b border-edge px-2 py-1.5"
@@ -611,6 +646,40 @@
 							<ScriptEditor request={tab} onchange={() => persist(tab)} />
 						{/if}
 					</div>
+
+					<!-- Splitter vertikal: geser untuk mengatur tinggi response, klik dua kali reset. -->
+					<button
+						type="button"
+						aria-label="Ubah tinggi panel response ({responseHeight}%)"
+						title="Geser untuk mengubah tinggi response, klik dua kali untuk reset"
+						class="group relative w-full cursor-row-resize border-0 border-b border-edge bg-transparent p-0 transition-colors hover:bg-accent/50 {draggingResponse
+							? 'bg-accent/70'
+							: ''}"
+						onpointerdown={startResponseResize}
+						onpointermove={onResponseResize}
+						onpointerup={endResponseResize}
+						onpointercancel={endResponseResize}
+						ondblclick={() => {
+							responseHeight = 55;
+							localStorage.setItem('postmin.response', '55');
+						}}
+						onkeydown={(e) => {
+							// Keyboard: panah atas memperbesar response, panah bawah mengecilkan.
+							if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+								e.preventDefault();
+								const step = e.shiftKey ? 10 : 5;
+								responseHeight = Math.min(
+									MAX_RESPONSE,
+									Math.max(MIN_RESPONSE, responseHeight + (e.key === 'ArrowUp' ? step : -step))
+								);
+								localStorage.setItem('postmin.response', String(responseHeight));
+							}
+						}}
+					>
+						<span
+							class="pointer-events-none absolute left-1/2 top-1/2 h-0.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-edge-strong group-hover:bg-accent"
+							aria-hidden="true"></span>
+					</button>
 
 					<div class="flex min-h-0 flex-col">
 						<div class="min-h-0 flex-1">

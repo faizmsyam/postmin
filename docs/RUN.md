@@ -65,6 +65,7 @@ masih jalan tapi memunculkan peringatan EBADENGINE; CI dan Docker memakai Node 2
     cd frontend && node e2e/create_collection.mjs # E2E tombol Koleksi baru (dialog, simpan, nama duplikat)
     cd frontend && node e2e/folders_tree.mjs      # E2E tree JSON kiri, tutup semua tab, folder & pindah request
     cd frontend && node e2e/response_tabs.mjs     # E2E tab response: JSON default, Tree, Raw, Headers
+    cd frontend && node e2e/response_resize.mjs   # E2E panel response bisa ditarik, klem, reset, persist
     cd frontend && node e2e/var_autocomplete.mjs  # E2E autocomplete variabel {{...}}
     cd frontend && node e2e/api_fallback.mjs      # E2E /api tak dikenal -> 404 JSON
     cd frontend && bash e2e/all.sh               # semua suite sekaligus

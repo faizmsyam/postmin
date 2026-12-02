@@ -25,6 +25,8 @@ Isi repo ini adalah aplikasi yang sudah berjalan, bukan mockup. Semua fase di
 - Status, total waktu, TTFB, waktu DNS, ukuran body.
 - Tab JSON (pretty), Tree (collapse/expand + filter), Raw, dan Headers.
 - Copy dan save body.
+- Panel response bisa ditarik ke atas/bawah (klik dua kali reset, panah atas/bawah dari
+  keyboard); tingginya diingat antar sesi.
 - Response besar di-stream dan dipotong di batas byte yang dikonfigurasi.
 
 **Organisasi**

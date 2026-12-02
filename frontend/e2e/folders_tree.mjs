@@ -67,10 +67,13 @@ const main = page.locator('main');
 // dalam panel response. Cek: panel response berada di bawah editor, bukan di sampingnya.
 const layout = await main.evaluate((el) => {
 	const grid = el.querySelector('.grid.min-h-0');
-	const [editor, response] = [...grid.children].map((c) => c.getBoundingClientRect());
-	return { rows: getComputedStyle(grid).gridTemplateRows, editor, response };
+	// editor, splitter (ditarik), response
+	const [editor, splitter, response] = [...grid.children].map((c) => c.getBoundingClientRect());
+	return { rows: getComputedStyle(grid).gridTemplateRows, editor, splitter, response };
 });
-assert(layout.rows.split(' ').length === 2, `grid punya 2 baris (${layout.rows})`);
+// Dua baris isi + satu baris splitter tipis untuk menarik tinggi response.
+assert(layout.rows.split(' ').length === 3, `grid punya 3 baris (${layout.rows})`);
+assert(layout.splitter.height <= 8, `splitter tipis (${Math.round(layout.splitter.height)}px)`);
 assert(
 	Math.abs(layout.editor.x - layout.response.x) < 2 &&
 		layout.response.y > layout.editor.y,
