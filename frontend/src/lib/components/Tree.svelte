@@ -493,6 +493,29 @@
 		{/if}
 	</div>
 
+{#if marked.length > 0}
+	<div
+		class="sticky top-[52px] z-10 mx-2 mb-1 flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2 py-1.5 shadow-lg"
+		role="region"
+		aria-label="Aksi untuk {marked.length} request terpilih"
+	>
+		<span class="text-[11px] text-ink">{marked.length} dipilih</span>
+		<button class="btn ml-auto px-2 py-0.5" onclick={startMoveMany}>⇢ Pindah…</button>
+		{#if ondeletemany}
+			<button
+				class="btn btn-danger px-2 py-0.5"
+				onclick={() => {
+					ondeletemany(markedItems);
+					clearMarks();
+				}}>Hapus</button
+			>
+		{/if}
+		<button class="icon-btn" aria-label="Batalkan pilihan" title="Batalkan pilihan" onclick={clearMarks}
+			>×</button
+		>
+	</div>
+{/if}
+
 	{#if query.trim()}
 		{#if hitGroups.length === 0}
 			<div class="empty">
@@ -537,28 +560,7 @@
 			</div>
 		{/if}
 	{/if}
-{#if marked.length > 0}
-	<div
-		class="sticky bottom-0 z-10 mx-2 mb-1 flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2 py-1.5 shadow-lg"
-		role="region"
-		aria-label="Aksi untuk {marked.length} request terpilih"
-	>
-		<span class="text-[11px] text-ink">{marked.length} dipilih</span>
-		<button class="btn ml-auto px-2 py-0.5" onclick={startMoveMany}>⇢ Pindah…</button>
-		{#if ondeletemany}
-			<button
-				class="btn btn-danger px-2 py-0.5"
-				onclick={() => {
-					ondeletemany(markedItems);
-					clearMarks();
-				}}>Hapus</button
-			>
-		{/if}
-		<button class="icon-btn" aria-label="Batalkan pilihan" title="Batalkan pilihan" onclick={clearMarks}
-			>×</button
-		>
-	</div>
-{/if}
+
 
 </nav>
 

@@ -82,6 +82,21 @@ await bar.waitFor({ timeout: 5000 });
 assert((await markedCount()) === 1, 'shift+klik pertama menandai 1 request');
 assert((await bar.innerText()).includes('1 dipilih'), 'panel seleksi menyebut jumlah');
 
+// Panel aksi harus di ATAS daftar, bukan menempel di bawah: tombolnya harus langsung
+// terlihat tanpa scroll ke dasar tree.
+const barBox = await bar.boundingBox();
+const navBox = await page.locator('nav[aria-label="Koleksi"]').boundingBox();
+assert(!!barBox && !!navBox, 'panel seleksi dan tree terukur');
+assert(
+	barBox.y < navBox.y + navBox.height / 2,
+	`panel seleksi di bagian atas tree (y=${Math.round(barBox.y)}, tengah=${Math.round(navBox.y + navBox.height / 2)})`
+);
+const firstRow = await page.locator('nav[aria-label="Koleksi"] .row').first().boundingBox();
+assert(
+	!!firstRow && barBox.y + barBox.height <= firstRow.y + 1,
+	'panel seleksi berada di atas baris pertama'
+);
+
 // shift+klik butuh jangkar sebelumnya = 'satu', sudah; sekarang rentang ke 'tiga'
 await row('tiga').click({ modifiers: ['Shift'] });
 await page.waitForTimeout(300);
