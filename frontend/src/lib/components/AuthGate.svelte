@@ -26,11 +26,16 @@
 </script>
 
 <div class="grid h-dvh place-items-center bg-bg px-4">
-	<form class="w-full max-w-80 rounded-xl border border-edge bg-panel p-6 shadow-2xl" onsubmit={submit}>
-		<span
-			class="mb-3 grid size-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-[#0b4bd1] font-mono text-sm font-bold text-white"
-			aria-hidden="true">p</span
-		>
+	<form
+		class="w-full max-w-80 rounded-xl border border-edge bg-panel p-6 shadow-[0_24px_60px_-12px_#000000aa,0_0_0_1px_#ffffff08]"
+		onsubmit={submit}
+	>
+		<img
+			src="/logo-512.png"
+			alt=""
+			class="mb-3 size-12 rounded-lg object-cover shadow-md ring-1 ring-edge"
+			aria-hidden="true"
+		/>
 		<h1 class="mb-1 text-lg font-semibold tracking-tight">postmin</h1>
 		<p class="mb-4 text-[11.5px] text-dim">
 			{mode === 'login' ? 'Masuk untuk menyinkronkan koleksi.' : 'Buat akun baru.'}

@@ -174,14 +174,14 @@
 </script>
 
 <div class="fixed inset-0 z-20 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Bagikan">
-	<div class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border border-edge bg-panel">
-		<div class="flex items-center gap-2 border-b border-edge px-4 py-2">
+	<div class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-edge bg-panel shadow-[0_24px_60px_-12px_#000000aa]">
+		<div class="flex items-center gap-2 border-b border-edge px-4 py-2.5">
 			<span class="font-semibold">Bagikan</span>
 			<span class="text-[11px] text-dim">{app.collection.name}</span>
 			<button class="ml-auto text-dim hover:text-ink" onclick={onclose} aria-label="Tutup">×</button>
 		</div>
 
-		<div class="flex gap-1 border-b border-edge px-3 py-1">
+		<div class="flex gap-1 border-b border-edge bg-panel/30 px-3 py-1">
 			{#each [{ id: 'members', label: 'Anggota' }, { id: 'link', label: 'Link publik' }, { id: 'transfer', label: 'Export / Import' }] as t (t.id)}
 				<button class="tab {tab === t.id ? 'tab-on' : ''}" onclick={() => (tab = t.id as Tab)}>
 					{t.label}
@@ -190,10 +190,10 @@
 		</div>
 
 		{#if error}
-			<p class="mx-4 mt-3 rounded bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300">{error}</p>
+			<p class="mx-4 mt-3 rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] text-danger">{error}</p>
 		{/if}
 		{#if flash}
-			<p class="mx-4 mt-3 rounded bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{flash}</p>
+			<p class="mx-4 mt-3 rounded-md border border-success/30 bg-success-soft px-2 py-1 text-[11px] text-success">{flash}</p>
 		{/if}
 
 		<div class="min-h-0 flex-1 overflow-auto p-4">

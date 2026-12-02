@@ -33,7 +33,7 @@
 		if (e.target === e.currentTarget) onclose();
 	}}
 >
-	<div class="w-full max-w-sm rounded-lg border border-edge bg-panel shadow-2xl" role="dialog" aria-modal="true" aria-label="Gabung koleksi">
+	<div class="w-full max-w-sm rounded-xl border border-edge bg-panel shadow-[0_24px_60px_-12px_#000000aa]" role="dialog" aria-modal="true" aria-label="Gabung koleksi">
 		<div class="px-4 pt-4">
 			<h2 class="text-sm font-semibold">Gabung koleksi</h2>
 			<p class="mt-1 text-[11px] text-dim">

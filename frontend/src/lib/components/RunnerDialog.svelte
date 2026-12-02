@@ -67,15 +67,15 @@
 	aria-modal="true"
 	aria-label="Collection Runner"
 >
-	<div class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-lg border border-edge bg-panel">
-		<div class="flex items-center gap-2 border-b border-edge px-4 py-2">
+	<div class="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-xl border border-edge bg-panel shadow-[0_24px_60px_-12px_#000000aa]">
+		<div class="flex items-center gap-2 border-b border-edge px-4 py-2.5">
 			<span class="font-semibold">Collection Runner</span>
 			<span class="text-[11px] text-dim">{app.collection.name}</span>
 			<button class="ml-auto text-dim hover:text-ink" onclick={onclose} aria-label="Tutup">×</button>
 		</div>
 
 		{#if error}
-			<p class="mx-4 mt-3 rounded bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300">{error}</p>
+			<p class="mx-4 mt-3 rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] text-danger">{error}</p>
 		{/if}
 
 		<div class="min-h-0 flex-1 overflow-auto p-4">
@@ -123,9 +123,9 @@
 				<div class="mt-4 border-t border-edge pt-3">
 					<div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
 						<span
-							class="rounded px-2 py-0.5 {done.ok
-								? 'bg-emerald-500/15 text-emerald-300'
-								: 'bg-rose-500/15 text-rose-300'}"
+							class="rounded-md border px-2 py-0.5 {done.ok
+								? 'border-success/30 bg-success-soft text-success'
+								: 'border-danger/30 bg-danger-soft text-danger'}"
 						>
 							{done.report.passed}/{done.report.total} lulus
 						</span>
@@ -141,7 +141,7 @@
 					{#if done.failures.length}
 						<ul class="mb-2 space-y-0.5">
 							{#each done.failures as f (f)}
-								<li class="font-mono text-[11px] text-rose-300">{f}</li>
+								<li class="font-mono text-[11px] text-danger">{f}</li>
 							{/each}
 						</ul>
 					{/if}
@@ -156,17 +156,17 @@
 							</summary>
 							<div class="px-2 pb-2">
 								{#each row.requests as r (r.path.join('/') + r.name)}
-									<div class="mb-1 border-l-2 pl-2 {r.error || r.tests.some((t) => !t.passed) ? 'border-rose-500/60' : 'border-emerald-500/40'}">
+									<div class="mb-1 border-l-2 pl-2 {r.error || r.tests.some((t) => !t.passed) ? 'border-danger/60' : 'border-success/40'}">
 										<p class="text-[11px]">
 											<span class="font-mono font-bold">{r.method}</span>
 											{r.path.length ? r.path.join('/') + '/' : ''}{r.name}
 											<span class="text-dim">{r.status ?? 'ERR'} · {r.ms} ms · {r.size} B</span>
 										</p>
 										{#if r.error}
-											<p class="font-mono text-[10px] text-rose-300">{r.error}</p>
+											<p class="font-mono text-[10px] text-danger">{r.error}</p>
 										{/if}
 										{#each r.tests as t (t.name)}
-											<p class="font-mono text-[10px] {t.passed ? 'text-emerald-300' : 'text-rose-300'}">
+											<p class="font-mono text-[10px] {t.passed ? 'text-success' : 'text-danger'}">
 												{t.passed ? '✓' : '✗'} {t.name}{t.error ? ` — ${t.error}` : ''}
 											</p>
 										{/each}

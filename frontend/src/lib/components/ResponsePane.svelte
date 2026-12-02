@@ -76,7 +76,7 @@
 
 <section class="flex h-full min-h-0 flex-col" aria-label="Response">
 	<!-- Status row: status badge, timings, size, then copy/save on the right. -->
-	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge px-3 py-2">
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-edge bg-panel/30 px-3 py-2">
 		<span class="caption uppercase">Response</span>
 		{#if sending}
 			<span class="flex items-center gap-2 text-[11.5px] text-dim">

@@ -364,7 +364,7 @@
 		<main class="flex min-w-0 flex-1 flex-col overflow-hidden">
 			<!-- Request tabs, browser style: method dot, name, close, then + -->
 			<div
-				class="flex flex-none items-stretch overflow-x-auto border-b border-edge bg-panel/60"
+				class="flex flex-none items-stretch overflow-x-auto border-b border-edge bg-panel/40"
 				aria-label="Request terbuka"
 			>
 				<button
@@ -389,7 +389,7 @@
 							aria-hidden="true"
 						></span>
 						<button
-							class="max-w-40 truncate py-2 text-[12px] {on ? 'font-medium text-ink' : ''}"
+							class="max-w-40 truncate py-2.5 text-[12px] {on ? 'font-medium text-ink' : ''}"
 							aria-pressed={on}
 							onclick={() => (app.activeId = t.id)}>{t.name}</button
 						>
@@ -419,10 +419,10 @@
 
 			{#if tab}
 				<!-- Request builder: method + URL + Send, one row. -->
-				<div class="flex flex-none items-center gap-2 border-b border-edge px-3 py-2.5">
+				<div class="flex flex-none items-center gap-2 border-b border-edge bg-panel/30 px-3 py-2">
 					<div class="relative flex-none">
 						<select
-							class="appearance-none rounded-lg border border-edge bg-panel-2 py-2 pl-3 pr-7 font-mono text-[11.5px] font-bold {methodTone[
+							class="appearance-none rounded-md border border-edge bg-panel-2 py-2 pl-3 pr-7 font-mono text-[11.5px] font-bold {methodTone[
 								tab.method
 							] ?? 'text-ink'} transition-colors hover:border-edge-strong focus:border-accent focus:outline-none"
 							bind:value={tab.method}
@@ -436,7 +436,7 @@
 						>
 					</div>
 					<VarInput
-						class="flex-1 {missing.length ? 'ring-1 ring-warn/60 rounded-lg' : ''}"
+						class="flex-1 {missing.length ? 'ring-1 ring-warn/60 rounded-md' : ''}"
 						bind:value={tab.url}
 						onchange={() => persist(tab)}
 						placeholder="https://api.example.com/users"
@@ -481,7 +481,7 @@
 				>
 					<div class="flex min-h-0 flex-col border-b border-edge">
 						<div
-							class="flex flex-none items-center gap-1 overflow-x-auto border-b border-edge px-2 py-1.5"
+							class="flex flex-none items-center gap-1 overflow-x-auto border-b border-edge bg-panel/20 px-2 py-1.5"
 							role="tablist"
 							aria-label="Konfigurasi request"
 						>
@@ -697,7 +697,7 @@
 				<div class="grid flex-1 place-items-center px-6">
 					<div class="max-w-sm text-center">
 						<p
-							class="mx-auto mb-3 grid size-11 place-items-center rounded-xl border border-edge bg-panel text-lg text-dim"
+							class="mx-auto mb-4 grid size-12 place-items-center rounded-xl border border-edge bg-panel text-lg text-dim shadow-lg"
 							aria-hidden="true"
 						>
 							⇥

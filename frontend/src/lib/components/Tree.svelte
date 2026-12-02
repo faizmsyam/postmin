@@ -328,7 +328,7 @@
 		{/if}
 		{#if ondelete}
 			<button
-				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-danger focus:opacity-100"
 				title="Hapus {r.name}"
 				aria-label="Hapus request {r.name}"
 				onclick={() => ondelete(r, path)}
@@ -385,7 +385,7 @@
 			{/if}
 			{#if ondeletefolder}
 				<button
-					class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+					class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-danger focus:opacity-100"
 					title="Hapus folder {f.name} beserta isinya"
 					aria-label="Hapus folder {f.name}"
 					onclick={() => ondeletefolder(f.name, path, countAll(f))}
@@ -448,7 +448,7 @@
 		{/if}
 		{#if ondelete}
 			<button
-				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-rose-300 focus:opacity-100"
+				class="mr-1 flex-none rounded px-1 text-dim opacity-0 group-hover:opacity-100 hover:text-danger focus:opacity-100"
 				title="Hapus {r.name}"
 				aria-label="Hapus request {r.name}"
 				onclick={() => ondelete(r, path)}>×</button
@@ -458,7 +458,7 @@
 {/snippet}
 
 <nav class="h-full overflow-y-auto pb-12" aria-label="Koleksi">
-	<div class="sticky top-0 z-10 flex gap-1.5 bg-sidebar px-2.5 pb-2 pt-2.5">
+	<div class="sticky top-0 z-10 flex gap-1.5 bg-sidebar px-2.5 pb-2 pt-2.5 shadow-[0_1px_0_var(--color-edge)]">
 		<div class="relative min-w-0 flex-1">
 			<span class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-faint"
 				aria-hidden="true">⌕</span
@@ -637,7 +637,7 @@
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: none;
-		color: inherit;
+		color: var(--color-dim);
 		font: inherit;
 		font-size: 12px;
 		text-align: left;
@@ -648,13 +648,14 @@
 	}
 	.row:hover {
 		background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+		color: var(--color-ink);
 	}
 	/* Active endpoint: readable at a glance without turning the tree into a stripe of color. */
 	.row-on,
 	.row-on:hover {
 		background: var(--color-accent-soft);
 		box-shadow: inset 2px 0 0 var(--color-accent);
-		color: #ffffff;
+		color: var(--color-ink);
 	}
 	/* Baris yang ditandai untuk aksi massal: jelas beda dari tab aktif, tetap terbaca. */
 	.row-mark,

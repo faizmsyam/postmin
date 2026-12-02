@@ -20,41 +20,43 @@
 }
 
 /*
-  Design tokens: Modern Dark Developer Tools.
-  Semantic names only in components — raw hex lives here, nowhere else.
+  Design tokens: "Graphite" — a layered dark developer-tool theme.
+  Surfaces climb in steps (bg → sidebar → panel → panel-2) so hierarchy reads from
+  lightness, not borders. Semantic names only in components — raw hex lives here.
 */
 
 @theme {
-	--color-bg: #0b1020;
-	--color-sidebar: #111827;
-	--color-panel: #151d2e;
-	--color-panel-2: #1b263a;
-	--color-edge: #263449;
-	--color-edge-strong: #364760;
+	--color-bg: #090d17;
+	--color-sidebar: #0e1420;
+	--color-panel: #121927;
+	--color-panel-2: #18212f;
+	--color-panel-3: #1e2938;
+	--color-edge: #24304a;
+	--color-edge-strong: #35455f;
 
-	--color-ink: #e5eaf3;
-	--color-dim: #94a3b8;
+	--color-ink: #e8edf6;
+	--color-dim: #9aa8bd;
 	--color-faint: #64748b;
 
 	/* Brand + primary action: one blue. Success/warn/error are status only. */
-	--color-accent: #1677ff;
-	--color-accent-soft: #1677ff1f;
-	--color-primary: #1677ff;
-	--color-primary-soft: #1677ff1f;
+	--color-accent: #4c8dff;
+	--color-accent-soft: #4c8dff1f;
+	--color-primary: #4c8dff;
+	--color-primary-soft: #4c8dff1f;
 	--color-on-primary: #ffffff;
 
-	--color-success: #16c784;
-	--color-success-soft: #16c7841f;
-	--color-danger: #ef4444;
-	--color-danger-soft: #ef44441f;
-	--color-warn: #f59e0b;
-	--color-warn-soft: #f59e0b1f;
-	--color-info: #38bdf8;
-	--color-violet: #a78bfa;
+	--color-success: #3ddc97;
+	--color-success-soft: #3ddc971a;
+	--color-danger: #f2555a;
+	--color-danger-soft: #f2555a1a;
+	--color-warn: #f5a623;
+	--color-warn-soft: #f5a6231a;
+	--color-info: #53c1f5;
+	--color-violet: #b294f7;
 
 	--radius-sm: 6px;
 	--radius: 10px;
-	--radius-lg: 12px;
+	--radius-lg: 14px;
 
 	--font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-mono:
@@ -94,8 +96,11 @@ body {
 	background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-	background: #46587a;
+	background: #4a5c7d;
 	background-clip: content-box;
+}
+*::-webkit-scrollbar-corner {
+	background: transparent;
 }
 
 /* Focus is visible everywhere (accessibility priority #1). Never remove without a substitute. */
@@ -143,7 +148,7 @@ select {
 		min-height: 28px;
 	}
 	.btn:hover:not(:disabled) {
-		background: #223050;
+		background: var(--color-panel-3);
 		border-color: var(--color-edge-strong);
 	}
 	.btn:active:not(:disabled) {
@@ -159,11 +164,13 @@ select {
 		border-color: var(--color-primary);
 		color: var(--color-on-primary);
 		font-weight: 600;
-		box-shadow: 0 1px 2px #1677ff33;
+		box-shadow:
+			0 1px 2px #4c8dff33,
+			inset 0 1px 0 #ffffff2e;
 	}
 	.btn-primary:hover:not(:disabled) {
-		background: #3b8bff;
-		border-color: #3b8bff;
+		background: #6ba1ff;
+		border-color: #6ba1ff;
 	}
 	.btn-primary:disabled {
 		background: color-mix(in srgb, var(--color-primary) 55%, var(--color-panel-2));
@@ -188,8 +195,8 @@ select {
 		font-weight: 600;
 	}
 	.btn-danger-solid:hover:not(:disabled) {
-		background: #f56565;
-		border-color: #f56565;
+		background: #ff6b70;
+		border-color: #ff6b70;
 	}
 
 	.btn-ghost {
@@ -232,12 +239,12 @@ select {
 	}
 	.tab-on {
 		background: var(--color-accent-soft);
-		color: #9ec5ff;
-		box-shadow: inset 0 0 0 1px #1677ff40;
+		color: #a8c9ff;
+		box-shadow: inset 0 0 0 1px #4c8dff45;
 	}
 	.tab-on:hover {
 		background: var(--color-accent-soft);
-		color: #c9ddff;
+		color: #ccdcff;
 	}
 
 	.field {
@@ -256,8 +263,11 @@ select {
 	}
 	.field:focus-visible {
 		border-color: var(--color-accent);
-		box-shadow: 0 0 0 3px #1677ff22;
+		box-shadow: 0 0 0 3px #4c8dff2b;
 		outline: none;
+	}
+	.field::placeholder {
+		color: var(--color-faint);
 	}
 
 	/* Method badge: same shape everywhere (tree, tabs, history). */

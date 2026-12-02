@@ -60,18 +60,18 @@
 	aria-modal="true"
 	aria-label="Riwayat versi"
 >
-	<div class="flex max-h-[80vh] w-full max-w-xl flex-col rounded-lg border border-edge bg-panel">
-		<div class="flex items-center gap-2 border-b border-edge px-4 py-2">
+	<div class="flex max-h-[80vh] w-full max-w-xl flex-col rounded-xl border border-edge bg-panel shadow-[0_24px_60px_-12px_#000000aa]">
+		<div class="flex items-center gap-2 border-b border-edge px-4 py-2.5">
 			<span class="font-semibold">Riwayat versi</span>
 			<span class="text-[11px] text-dim">{app.collection.name}</span>
 			<button class="ml-auto text-dim hover:text-ink" onclick={onclose} aria-label="Tutup">×</button>
 		</div>
 
 		{#if error}
-			<p class="mx-4 mt-3 rounded bg-rose-500/10 px-2 py-1 text-[11px] text-rose-300">{error}</p>
+			<p class="mx-4 mt-3 rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] text-danger">{error}</p>
 		{/if}
 		{#if flash}
-			<p class="mx-4 mt-3 rounded bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-300">{flash}</p>
+			<p class="mx-4 mt-3 rounded-md border border-success/30 bg-success-soft px-2 py-1 text-[11px] text-success">{flash}</p>
 		{/if}
 
 		<div class="min-h-0 flex-1 overflow-auto p-4">

@@ -74,7 +74,7 @@
 						bind:value={draft}
 						maxlength="100"
 						{placeholder}
-						class="mt-1 block w-full rounded-lg border border-edge bg-bg px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+						class="mt-1 block w-full rounded-md border border-edge bg-bg px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
 					/>
 				</label>
 			</div>

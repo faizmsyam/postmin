@@ -143,7 +143,7 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex items-center gap-2 border-b border-edge px-3 py-1.5">
+	<div class="flex items-center gap-2 border-b border-edge bg-panel/30 px-3 py-1.5">
 		<select
 			class="field px-2 py-1 text-[11px]"
 			value={request.body.type}

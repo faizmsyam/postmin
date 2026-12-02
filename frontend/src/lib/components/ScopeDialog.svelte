@@ -43,8 +43,8 @@
 	aria-modal="true"
 	aria-label="Header dan auth {title}"
 >
-	<div class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-lg border border-edge bg-panel">
-		<div class="flex items-center gap-2 border-b border-edge px-4 py-2">
+	<div class="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-edge bg-panel shadow-[0_24px_60px_-12px_#000000aa]">
+		<div class="flex items-center gap-2 border-b border-edge px-4 py-2.5">
 			<span class="font-semibold">{title}</span>
 			{#if subtitle}<span class="text-[11px] text-dim">{subtitle}</span>{/if}
 			<button class="ml-auto text-dim hover:text-ink" onclick={onclose} aria-label="Tutup">×</button>

@@ -236,12 +236,14 @@
 	aria-label="Panel koleksi"
 >
 	<!-- Header: brand + workspace. Two stacked rows, never wrapping into the tree below. -->
-	<header class="flex flex-col gap-2 border-b border-edge px-3 py-3">
+	<header class="flex flex-col gap-2.5 border-b border-edge px-3 py-3">
 		<div class="flex items-center gap-2">
-			<span
-				class="grid size-7 flex-none place-items-center rounded-lg bg-gradient-to-br from-accent to-[#0b4bd1] font-mono text-[13px] font-bold text-white shadow-sm"
-				aria-hidden="true">p</span
-			>
+			<img
+				src="/logo.png"
+				alt=""
+				class="size-7 flex-none rounded-lg object-cover shadow-md ring-1 ring-edge"
+				aria-hidden="true"
+			/>
 			<span class="text-[15px] font-semibold tracking-tight">postmin</span>
 			<span class="ml-auto flex items-center gap-1">
 				{#if app.user}
@@ -259,10 +261,10 @@
 		</div>
 
 		{#if app.user}
-			<div class="flex items-center gap-1.5">
-				<div class="relative min-w-0 flex-1">
-					<select
-						class="w-full appearance-none rounded-lg border border-edge bg-panel-2 py-1.5 pl-2.5 pr-7 text-[11.5px] text-ink transition-colors hover:border-edge-strong focus:border-accent focus:outline-none"
+				<div class="flex items-center gap-1.5">
+					<div class="relative min-w-0 flex-1">
+						<select
+							class="w-full appearance-none rounded-md border border-edge bg-panel-2 py-1.5 pl-2.5 pr-7 text-[11.5px] text-ink transition-colors hover:border-edge-strong focus:border-accent focus:outline-none"
 						value={app.wsId ?? ''}
 						onchange={(e) => switchWorkspace(Number(e.currentTarget.value))}
 						aria-label="Workspace"
@@ -315,10 +317,10 @@
 	</header>
 
 	<!-- Section tabs -->
-	<div class="flex gap-1 border-b border-edge px-2 py-1.5" role="group" aria-label="Bagian sidebar">
+	<div class="flex gap-1 border-b border-edge bg-panel/30 px-2 py-1.5" role="group" aria-label="Bagian sidebar">
 		{#each TABS as t (t.id)}
 			<button
-				class="flex-1 rounded-md py-1.5 text-[11.5px] font-medium transition-colors {app.sidebar ===
+				class="flex-1 rounded-sm py-1.5 text-[11.5px] font-medium transition-colors {app.sidebar ===
 				t.id
 					? 'bg-panel-2 text-ink shadow-sm'
 					: 'text-dim hover:bg-white/5 hover:text-ink'}"
@@ -389,37 +391,37 @@
 				onmovemany={moveMany}
 				ondeletemany={removeMany}
 			/>
-		{:else if app.sidebar === 'history'}
-			<div class="h-full overflow-y-auto py-1.5 pb-12">
-				{#if loadingHistory}
-					<div class="flex items-center gap-2 px-3 py-2 text-[11px] text-dim">
-						<span class="size-3 animate-spin rounded-full border border-edge-strong border-t-accent"
-						></span>
-						memuat…
-					</div>
-				{:else if history.length === 0}
-					<div class="empty">
-						<span>
-							Belum ada history.<br />Kirim request dan hasilnya akan tercatat di sini.
-						</span>
-					</div>
-				{:else}
-					{#each history as h (h.id)}
-						<div
-							class="flex items-center gap-2 px-3 py-1 text-[11px] transition-colors hover:bg-white/5"
-						>
-							<span class="w-12 flex-none font-mono text-[10px] font-bold text-dim">{h.method}</span>
-							<span class="min-w-0 flex-1 truncate" title={h.url}>{h.url}</span>
-							<span
-								class="font-mono tabular-nums {h.status && h.status < 400
-									? 'text-success'
-									: 'text-danger'}">{h.status ?? 'ERR'}</span
-							>
-							<span class="tabular-nums text-faint">{fmtTime(h.created_at)}</span>
+			{:else if app.sidebar === 'history'}
+				<div class="h-full overflow-y-auto py-1.5 pb-12">
+					{#if loadingHistory}
+						<div class="flex items-center gap-2 px-3 py-2 text-[11px] text-dim">
+							<span class="size-3 animate-spin rounded-full border border-edge-strong border-t-accent"
+							></span>
+							memuat…
 						</div>
-					{/each}
-				{/if}
-			</div>
+					{:else if history.length === 0}
+						<div class="empty">
+							<span>
+								Belum ada history.<br />Kirim request dan hasilnya akan tercatat di sini.
+							</span>
+						</div>
+					{:else}
+						{#each history as h (h.id)}
+							<div
+								class="group flex items-center gap-2 border-b border-edge/40 px-3 py-1.5 text-[11px] transition-colors hover:bg-white/5"
+							>
+								<span class="w-12 flex-none font-mono text-[10px] font-bold text-dim">{h.method}</span>
+								<span class="min-w-0 flex-1 truncate" title={h.url}>{h.url}</span>
+								<span
+									class="font-mono tabular-nums {h.status && h.status < 400
+										? 'text-success'
+										: 'text-danger'}">{h.status ?? 'ERR'}</span
+								>
+								<span class="tabular-nums text-faint">{fmtTime(h.created_at)}</span>
+							</div>
+						{/each}
+					{/if}
+				</div>
 		{:else}
 			<EnvEditor />
 		{/if}
